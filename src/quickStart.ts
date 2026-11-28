@@ -22,6 +22,15 @@ export function useQuickStart(): QuickStartValue {
   return v
 }
 
+const AVATAR_TONES = ['tone-violet', 'tone-sky', 'tone-teal', 'tone-pink', 'tone-amber']
+
+/** Постоянный цвет аватара ученика: один и тот же по его id в любом списке. */
+export function avatarTone(id: string): string {
+  let h = 0
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return AVATAR_TONES[h % AVATAR_TONES.length]
+}
+
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
   return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '?'

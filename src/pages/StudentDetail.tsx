@@ -11,7 +11,7 @@ import { StudentGrammar } from '../components/StudentGrammar'
 import { StudentTelegram } from '../components/StudentTelegram'
 import { StudentVocab } from '../components/StudentVocab'
 import { describeExam, formatDate, today } from '../dates'
-import { DOMAINS, SKILLS, parseScore, skillName } from '../sat'
+import { DOMAINS, DOMAIN_TONE, SKILLS, parseScore, skillName } from '../sat'
 import { lessonsOf, newId, scoresOf } from '../db'
 import { useSkillAnalytics } from '../useSkillAnalytics'
 import { useStore } from '../useStore'
@@ -228,7 +228,7 @@ function LastLesson({ lessons, studentId }: { lessons: Lesson[]; studentId: stri
             </div>
           )}
           <div className="row">
-            <button className="btn btn-small btn-primary" onClick={() => startLesson(studentId)}>
+            <button className="btn btn-small btn-cta" onClick={() => startLesson(studentId)}>
               <Play size={13} aria-hidden="true" /> {last.date === today() ? 'Продолжить урок' : 'Начать урок'}
             </button>
             {last.date !== today() && (
@@ -242,7 +242,7 @@ function LastLesson({ lessons, studentId }: { lessons: Lesson[]; studentId: stri
         <div className="last-lesson">
           <p className="muted">Уроков пока не было.</p>
           <div className="row">
-            <button className="btn btn-small btn-primary" onClick={() => startLesson(studentId)}>
+            <button className="btn btn-small btn-cta" onClick={() => startLesson(studentId)}>
               <Play size={13} aria-hidden="true" /> Начать урок
             </button>
           </div>
@@ -259,7 +259,7 @@ function SkillCoverage({ lessons }: { lessons: Lesson[] }) {
   return (
     <div className="coverage">
       {DOMAINS.map((d) => (
-        <div key={d.id} className="coverage-domain">
+        <div key={d.id} className={`coverage-domain ${DOMAIN_TONE[d.id]}`}>
           <div className="coverage-title">{d.name}</div>
           <div className="chips">
             {d.skills.map((s) => {
@@ -380,7 +380,7 @@ function AddLessonForm({ student }: { student: Student }) {
   if (!open) {
     return (
       <div className="row">
-        <button className="btn btn-primary" onClick={() => startLesson(student.id)}>
+        <button className="btn btn-cta" onClick={() => startLesson(student.id)}>
           <Play size={15} aria-hidden="true" /> Начать урок
         </button>
         <button className="btn" onClick={() => setOpen(true)}>

@@ -5,6 +5,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { describeExam } from '../dates'
 import { STATUSES, STATUS_LABELS } from '../sat'
 import { latestScore } from '../db'
+import { avatarTone, initials } from '../quickStart'
 import { useStore } from '../useStore'
 import type { StudentStatus } from '../types'
 
@@ -84,8 +85,15 @@ export function Students() {
               {rows.map((s) => (
                 <tr key={s.id} className="clickable" onClick={() => navigate(`/students/${s.id}`)}>
                   <td>
-                    <strong>{s.name}</strong>
-                    {s.contact && <div className="muted small">{s.contact}</div>}
+                    <div className="person">
+                      <span className={`person-avatar ${avatarTone(s.id)}`} aria-hidden="true">
+                        {initials(s.name)}
+                      </span>
+                      <div>
+                        <strong>{s.name}</strong>
+                        {s.contact && <div className="muted small">{s.contact}</div>}
+                      </div>
+                    </div>
                   </td>
                   <td>
                     <StatusBadge status={s.status} />
