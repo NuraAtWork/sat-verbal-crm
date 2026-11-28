@@ -1,17 +1,4 @@
-import {
-  ClipboardList,
-  Dumbbell,
-  FileText,
-  KeyRound,
-  LayoutDashboard,
-  NotebookPen,
-  Pencil,
-  Play,
-  Plus,
-  Target,
-  TrendingUp,
-  X,
-} from 'lucide-react'
+import { ClipboardList, FileText, KeyRound, LayoutDashboard, NotebookPen, Pencil, Play, Plus, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, NavLink, Navigate, useParams } from 'react-router-dom'
 import { StudentAssignments } from '../components/Assignments'
@@ -34,14 +21,12 @@ import type { Lesson, Student } from '../types'
 const TABS = [
   { id: '', label: 'Обзор', icon: LayoutDashboard },
   { id: 'lessons', label: 'Уроки', icon: NotebookPen },
-  { id: 'tasks', label: 'Задания', icon: ClipboardList },
-  { id: 'skills', label: 'Навыки', icon: Target },
-  { id: 'scores', label: 'Баллы', icon: TrendingUp },
-  { id: 'trainers', label: 'Тренеры', icon: Dumbbell },
-  { id: 'access', label: 'Кабинет и Telegram', icon: KeyRound },
+  { id: 'tasks', label: 'Задания и навыки', icon: ClipboardList },
+  { id: 'student', label: 'Кабинет и тренеры', icon: KeyRound },
 ] as const
 
-type StudentTab = (typeof TABS)[number]['id']
+/** Старые адреса вкладок (было семь) → куда их содержимое переехало. */
+const MOVED: Record<string, string> = { skills: 'tasks', scores: '', trainers: 'student', access: 'student' }
 
 export function StudentDetail() {
   const { id, tab: tabParam = '' } = useParams()
@@ -62,12 +47,14 @@ export function StudentDetail() {
   }
   const tab = TABS.find((t) => t.id === tabParam)
   const base = `/students/${student.id}`
-  if (!tab) return <Navigate to={base} replace />
+  if (!tab) {
+    const moved = MOVED[tabParam]
+    return <Navigate to={moved ? `${base}/${moved}` : base} replace />
+  }
 
   const scores = scoresOf(db, student.id)
   const lessons = lessonsOf(db, student.id)
   const latest = scores.length ? scores[scores.length - 1].score : null
-  const counts: Partial<Record<StudentTab, number>> = { lessons: lessons.length, scores: scores.length }
 
   return (
     <div className="page">
@@ -94,7 +81,7 @@ export function StudentDetail() {
           >
             <t.icon size={15} aria-hidden="true" />
             <span>{t.label}</span>
-            {counts[t.id] ? <span className="tab-count">{counts[t.id]}</span> : null}
+            {t.id === 'lessons' && lessons.length > 0 && <span className="tab-count">{lessons.length}</span>}
           </NavLink>
         ))}
       </nav>
@@ -144,7 +131,12 @@ export function StudentDetail() {
             <LastLesson lessons={lessons} studentId={student.id} />
           </div>
 
-          {skillData.enabled && <NextSets data={skillData} studentId={student.id} onAssigned={reload} />}
+          <section className="card">
+            <h2>Прогресс R&W</h2>
+            <ScoreChart scores={scores} baseline={student.baselineScore} target={student.targetScore} />
+            <ScoreList studentId={student.id} />
+            <AddScoreForm student={student} />
+          </section>
         </>
       )}
 
@@ -157,51 +149,40 @@ export function StudentDetail() {
       )}
 
       {tab.id === 'tasks' && (
-        <section className="card">
-          <h2>Задания</h2>
-          <StudentAssignments key={reloadKey} student={student} />
-        </section>
-      )}
-
-      {tab.id === 'skills' &&
-        // В облаке «проходили на уроках» и «как решает» — одна таблица навыков вместо «Пройденных тем».
-        (skillData.enabled ? (
-          <SkillAnalyticsCard data={skillData} lessons={lessons} onReload={reload} />
-        ) : (
-          <section className="card">
-            <h2>Пройденные темы</h2>
-            <SkillCoverage lessons={lessons} />
-          </section>
-        ))}
-
-      {tab.id === 'scores' && (
-        <section className="card">
-          <h2>Прогресс R&W</h2>
-          <ScoreChart scores={scores} baseline={student.baselineScore} target={student.targetScore} />
-          <ScoreList studentId={student.id} />
-          <AddScoreForm student={student} />
-        </section>
-      )}
-
-      {tab.id === 'trainers' && (
         <>
+          {skillData.enabled && <NextSets data={skillData} studentId={student.id} onAssigned={reload} />}
           <section className="card">
-            <h2>Словарь</h2>
-            <StudentVocab key={student.id} student={student} />
+            <h2>Задания</h2>
+            <StudentAssignments key={reloadKey} student={student} />
           </section>
-          <section className="card">
-            <h2>Грамматика</h2>
-            <StudentGrammar key={student.id} student={student} />
-          </section>
+          {/* В облаке «проходили на уроках» и «как решает» — одна таблица навыков вместо «Пройденных тем». */}
+          {skillData.enabled ? (
+            <SkillAnalyticsCard data={skillData} lessons={lessons} onReload={reload} />
+          ) : (
+            <section className="card">
+              <h2>Пройденные темы</h2>
+              <SkillCoverage lessons={lessons} />
+            </section>
+          )}
         </>
       )}
 
-      {tab.id === 'access' && (
+      {tab.id === 'student' && (
         <>
           <section className="card">
             <h2>Кабинет ученика</h2>
             <StudentPortal key={student.id} student={student} />
           </section>
+          <div className="grid-2">
+            <section className="card">
+              <h2>Словарь</h2>
+              <StudentVocab key={student.id} student={student} />
+            </section>
+            <section className="card">
+              <h2>Грамматика</h2>
+              <StudentGrammar key={student.id} student={student} />
+            </section>
+          </div>
           <section className="card">
             <h2>Telegram</h2>
             <StudentTelegram key={student.id} student={student} />
