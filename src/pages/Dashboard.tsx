@@ -123,7 +123,7 @@ export function Dashboard() {
             <ul className="list">
               {recentLessons.map((l) => (
                 <li key={l.id}>
-                  <Link to={`/students/${l.studentId}`}>{studentName(l.studentId)}</Link>
+                  <Link to={`/students/${l.studentId}/lessons`}>{studentName(l.studentId)}</Link>
                   <span className="muted">
                     {formatDate(l.date)}
                     {l.title ? ` · ${l.title}` : l.topics.length > 0 && ` · ${l.topics.map(skillName).join(', ')}`}
