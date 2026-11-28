@@ -36,7 +36,7 @@ export function demoHome(): PortalHome {
       },
       {
         token: 'demo-5', title: 'Boundaries · Set 02', kind: 'set', questions: 24, minutes: null,
-        due_date: null, created_at: at(20), started_at: at(18), submitted_at: at(18),
+        due_date: null, created_at: at(5), started_at: at(3), submitted_at: at(3),
         correct_count: 17, total_count: 24, score_estimate: null,
       },
     ],
@@ -51,10 +51,12 @@ export function demoHome(): PortalHome {
       },
       {
         date: addDays(t, -5), duration_min: 90, topics: ['boundaries', 'form-structure-sense'],
+        title: 'Boundaries: точка с запятой и двоеточие',
         homework: 'Boundaries · Set 02. Выписать правила про точку с запятой и двоеточие.',
       },
       {
         date: addDays(t, -8), duration_min: 60, topics: ['words-in-context'],
+        title: 'Words in Context: подсказки в тексте',
         homework: 'Words in Context · Set 07, перед ответом закрывать варианты рукой.',
       },
       { date: addDays(t, -12), duration_min: 90, topics: ['central-ideas', 'inferences'], homework: '' },

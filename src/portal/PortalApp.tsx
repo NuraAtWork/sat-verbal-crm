@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ScoreChart } from '../components/ScoreChart'
-import { daysUntil, plural, pluralDays } from '../dates'
+import { daysUntil, plural, pluralDays, toIsoDate } from '../dates'
 import {
   fetchPortalHome,
   rememberPortal,
@@ -21,7 +21,7 @@ import {
   type PortalGrammar,
   type PortalVocab,
 } from '../portal'
-import { DOMAINS, skillName } from '../sat'
+import { SKILLS, skillName } from '../sat'
 import { supabase } from '../supabase'
 import { TELEGRAM_BOT, botLink, fetchPortalTelegram, formatCode, type PortalTelegram } from '../telegram'
 import { demoHome } from './demo'
@@ -483,42 +483,19 @@ function TelegramCard({ token, demo }: { token: string; demo: boolean }) {
   )
 }
 
-function LessonBody({ lesson, full }: { lesson: PortalLesson; full?: boolean }) {
-  const parts: [string, string | undefined][] = full
-    ? [
-        ['Цели урока', lesson.goals],
-        ['Хороший результат', lesson.success],
-        ['Теория', lesson.theory],
-      ]
-    : []
+/** Последний урок на Главной: название (или темы, если названия нет) и домашнее задание. */
+function LessonBody({ lesson }: { lesson: PortalLesson }) {
+  const name = lesson.title || lesson.topics.map(skillName).join(', ')
   return (
     <>
-      {lesson.title && <div className="pt-lesson-title">{lesson.title}</div>}
-      {lesson.topics.length > 0 && (
-        <div className="pt-chips">
-          {lesson.topics.map((t) => (
-            <span key={t} className="pt-chip pt-chip-on">
-              {skillName(t)}
-            </span>
-          ))}
-        </div>
-      )}
-      {parts.map(
-        ([label, text]) =>
-          text && (
-            <div key={label}>
-              <div className="pt-label">{label}</div>
-              <p className="pt-homework">{text}</p>
-            </div>
-          ),
-      )}
+      {name && <div className="pt-lesson-title">{name}</div>}
       {lesson.homework ? (
         <div>
           <div className="pt-label">Домашнее задание</div>
           <p className="pt-homework">{lesson.homework}</p>
         </div>
       ) : (
-        lesson.topics.length === 0 && !lesson.title && <p className="solve-muted">Темы и задание к уроку не записаны.</p>
+        !name && <p className="solve-muted">Тема и задание к уроку не записаны.</p>
       )}
     </>
   )
@@ -588,7 +565,6 @@ function HomeSection({ v }: { v: View }) {
 function HomeworkSection({ v }: { v: View }) {
   const todo = v.todo.filter((a) => a.kind !== 'test')
   const done = v.done.filter((a) => a.kind !== 'test')
-  const lesson = v.home.lessons.find((l) => l.homework)
   return (
     <>
       <Head title="Домашние задания" note="Сеты вопросов от преподавателя: что нужно решить и что уже сдано." />
@@ -600,11 +576,6 @@ function HomeworkSection({ v }: { v: View }) {
           ))}
         </ul>
       </Card>
-      {lesson && (
-        <Card title="Задание с урока" note={shortDate(lesson.date)}>
-          <p className="pt-homework">{lesson.homework}</p>
-        </Card>
-      )}
       <Card title="Сдано" note={done.length ? String(done.length) : undefined}>
         {done.length === 0 && <p className="solve-muted">Сданные задания появятся здесь вместе с разбором.</p>}
         <ul className="pt-list">
@@ -622,7 +593,7 @@ function TestsSection({ v }: { v: View }) {
   const done = v.done.filter((a) => a.kind === 'test')
   return (
     <>
-      <Head title="Разбор тестов" note="В формате экзамена: модули с таймером, после сдачи — оценка балла и разбор каждого вопроса." />
+      <Head title="Пробные тесты" note="В формате экзамена: модули с таймером, после сдачи — оценка балла и разбор каждого вопроса." />
       {todo.length > 0 && (
         <Card title="Нужно пройти">
           <ul className="pt-list">
@@ -652,6 +623,11 @@ function AnalyticsSection({ v }: { v: View }) {
   const total = all.reduce((a, s) => a + s.total, 0)
   const correct = all.reduce((a, s) => a + s.correct, 0)
   const time = all.reduce((a, s) => a + s.time_sec, 0)
+  const solved = SKILLS.filter((s) => skills[s.id]?.total)
+    .map((s) => ({ ...s, st: skills[s.id], acc: skills[s.id].correct / skills[s.id].total }))
+    // от слабого к сильному; навыки, где решено мало вопросов, — в конце: по ним выводы делать рано
+    .sort((a, b) => Number(a.st.total < MIN_SAMPLE) - Number(b.st.total < MIN_SAMPLE) || a.acc - b.acc)
+  const untouched = SKILLS.filter((s) => !skills[s.id]?.total)
   return (
     <>
       <Head title="Аналитика" note="Как ты решаешь вопросы каждого типа — по всем сданным заданиям и тестам." />
@@ -666,35 +642,24 @@ function AnalyticsSection({ v }: { v: View }) {
             <Tile value={total} label={plural(total, 'вопрос решён', 'вопроса решено', 'вопросов решено')} />
             <Tile value={`${Math.round(time / total)} с`} label="в среднем на вопрос" />
           </Tiles>
-          <Card title="Точность по навыкам">
+          <Card title="Точность по навыкам" note="сверху — что подтянуть">
             <div className="pt-skills">
-              {DOMAINS.map((d) => (
-                <div key={d.id}>
-                  <div className="pt-domain">{d.name}</div>
-                  {d.skills.map((s) => {
-                    const st = skills[s.id]
-                    const acc = st && st.total ? st.correct / st.total : null
-                    const level =
-                      acc === null || st.total < MIN_SAMPLE ? 'few' : acc < WEAK_BELOW ? 'weak' : acc >= STRONG_FROM ? 'strong' : 'ok'
-                    return (
-                      <div key={s.id} className={`pt-skill pt-skill-${level}`}>
-                        <span className="pt-skill-name">{s.name}</span>
-                        <span className="pt-bar" aria-hidden="true">
-                          <span style={{ width: `${acc === null ? 0 : Math.round(acc * 100)}%` }} />
-                        </span>
-                        <span className="pt-skill-num">
-                          {acc === null ? '—' : `${Math.round(acc * 100)}%`}
-                          <small>{st ? `${st.correct}/${st.total}` : 'не решал'}</small>
-                        </span>
-                      </div>
-                    )
-                  })}
-                </div>
-              ))}
+              {solved.map(({ id, name, st, acc }) => {
+                const level = st.total < MIN_SAMPLE ? 'few' : acc < WEAK_BELOW ? 'weak' : acc >= STRONG_FROM ? 'strong' : 'ok'
+                return (
+                  <div key={id} className={`pt-skill pt-skill-${level}`}>
+                    <span className="pt-skill-name">{name}</span>
+                    <span className="pt-bar" aria-hidden="true">
+                      <span style={{ width: `${Math.round(acc * 100)}%` }} />
+                    </span>
+                    <span className="pt-skill-num">
+                      {Math.round(acc * 100)}%<small>{`${st.correct}/${st.total}`}</small>
+                    </span>
+                  </div>
+                )
+              })}
             </div>
-            <p className="solve-muted pt-fine">
-              Красным — навыки с точностью ниже 70%, зелёным — от 85%. Серым — пока меньше {MIN_SAMPLE} вопросов, выводы делать рано.
-            </p>
+            {untouched.length > 0 && <p className="solve-muted pt-fine">Ещё не решал: {untouched.map((s) => s.name).join(', ')}.</p>}
           </Card>
         </>
       )}
@@ -702,45 +667,50 @@ function AnalyticsSection({ v }: { v: View }) {
   )
 }
 
+/**
+ * ДЗ к уроку — задания, выданные со дня урока до следующего урока. Если заданий нет, а ДЗ записано словами,
+ * статус неизвестен: показываем просто «ДЗ задано».
+ */
+function homeworkStatus(lesson: PortalLesson, nextDate: string | null, assignments: PortalAssignment[]) {
+  const given = assignments.filter((a) => {
+    const d = toIsoDate(new Date(a.created_at))
+    return d >= lesson.date && (nextDate === null || d < nextDate)
+  })
+  if (given.length) {
+    const sent = given.filter((a) => a.submitted_at).length
+    if (sent === given.length) return { tone: 'ok', text: 'ДЗ сдано' }
+    if (sent > 0) return { tone: 'warn', text: `ДЗ: сдано ${sent} из ${given.length}` }
+    return nextDate === null ? { tone: 'wait', text: 'ДЗ в работе' } : { tone: 'warn', text: 'ДЗ не сдано' }
+  }
+  return lesson.homework ? { tone: 'none', text: 'ДЗ задано' } : null
+}
+
 function LessonsSection({ v }: { v: View }) {
-  const { lessons, lessons_count, topics } = v.home
+  const { lessons, lessons_count, assignments } = v.home
   return (
     <>
-      <Head title="Уроки" note="Что проходили на занятиях и что было задано." />
-      {lessons_count > 0 && (
-        <Card title="Пройденные темы" note={`${lessons_count} ${plural(lessons_count, 'урок', 'урока', 'уроков')}`}>
-          <div className="pt-coverage">
-            {DOMAINS.map((d) => (
-              <div key={d.id}>
-                <div className="pt-domain">{d.name}</div>
-                <div className="pt-chips">
-                  {d.skills.map((s) => {
-                    const n = topics[s.id] ?? 0
-                    return (
-                      <span key={s.id} className={`pt-chip ${n ? 'pt-chip-on' : 'pt-chip-off'}`}>
-                        {s.name}
-                        {n > 1 && <b> ×{n}</b>}
-                      </span>
-                    )
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-      <Card title="История уроков">
+      <Head title="Уроки" note="Что проходили на занятиях и сдано ли домашнее задание." />
+      <Card title="История уроков" note={lessons_count ? String(lessons_count) : undefined}>
         {lessons.length === 0 && <p className="solve-muted">Уроков пока не было.</p>}
-        <ul className="pt-lessons">
-          {lessons.map((l, i) => (
-            <li key={`${l.date}-${i}`}>
-              <div className="pt-lesson-date">
-                {shortDate(l.date)}
-                {l.duration_min > 0 && <span> · {l.duration_min} мин</span>}
-              </div>
-              <LessonBody lesson={l} full />
-            </li>
-          ))}
+        <ul className="pt-list">
+          {lessons.map((l, i) => {
+            const hw = homeworkStatus(l, i > 0 ? lessons[i - 1].date : null, assignments)
+            const name = l.title || l.topics.map(skillName).join(', ') || 'Урок без темы'
+            return (
+              <li key={`${l.date}-${i}`} className="pt-row pt-lesson-row">
+                <span className="pt-lesson-n">{lessons_count - i}</span>
+                <div className="pt-row-main">
+                  <div className="pt-row-title">{name}</div>
+                  <div className="pt-row-meta">{shortDate(l.date)}</div>
+                </div>
+                {hw && (
+                  <span className={`pt-hw pt-hw-${hw.tone}`} title={l.homework || undefined}>
+                    {hw.text}
+                  </span>
+                )}
+              </li>
+            )
+          })}
         </ul>
       </Card>
     </>
@@ -759,26 +729,23 @@ function ExamSection({ v }: { v: View }) {
   return (
     <>
       <Head title="Путь к экзамену" note="Откуда начали, где ты сейчас и сколько осталось до цели." />
-      <Tiles>
-        {examIn !== null && examIn >= 0 ? (
-          <Tile value={examIn === 0 ? 'сегодня' : examIn} label={examIn === 0 ? 'экзамен' : `${pluralDays(examIn)} до экзамена`} />
-        ) : (
-          <Tile value="—" label={home.exam_date ? 'экзамен прошёл' : 'дата экзамена не назначена'} />
-        )}
-        {latest !== null && <Tile value={latest} label={home.scores.length ? 'последний балл' : 'стартовый балл'} />}
-        {target !== null && <Tile value={target} label="цель" />}
-        {left !== null && <Tile value={left === 0 ? '✓' : `+${left}`} label={left === 0 ? 'цель достигнута' : 'осталось набрать'} />}
-      </Tiles>
-
       {share !== null && (
-        <Card title="От старта до цели">
+        <Card
+          title="От старта до цели"
+          note={
+            examIn !== null && examIn >= 0 ? (examIn === 0 ? 'экзамен сегодня' : `${examIn} ${pluralDays(examIn)} до экзамена`) : undefined
+          }
+        >
           <div className="pt-path">
             <span className="pt-bar pt-bar-big" aria-hidden="true">
               <span style={{ width: `${Math.round(share * 100)}%` }} />
             </span>
             <div className="pt-path-ends">
               <span>старт {start}</span>
-              <strong>пройдено {Math.round(share * 100)}%</strong>
+              <strong>
+                сейчас {latest}
+                {left ? ` · осталось +${left}` : ' · цель достигнута'}
+              </strong>
               <span>цель {target}</span>
             </div>
           </div>
