@@ -1,7 +1,8 @@
-import { Pencil, Plus, X } from 'lucide-react'
+import { FileText, Pencil, Play, Plus, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { StudentAssignments } from '../components/Assignments'
+import { useQuickStart } from '../quickStart'
 import { NextSets, SkillAnalyticsCard } from '../components/SkillAnalytics'
 import { ScoreChart } from '../components/ScoreChart'
 import { StatusBadge } from '../components/StatusBadge'
@@ -262,6 +263,7 @@ function AddScoreForm({ student }: { student: Student }) {
 
 function AddLessonForm({ student }: { student: Student }) {
   const { dispatch } = useStore()
+  const { startLesson } = useQuickStart()
   const [open, setOpen] = useState(false)
   const [date, setDate] = useState(today())
   const [duration, setDuration] = useState('60')
@@ -272,9 +274,14 @@ function AddLessonForm({ student }: { student: Student }) {
 
   if (!open) {
     return (
-      <button className="btn btn-primary" onClick={() => setOpen(true)}>
-        <Plus size={16} aria-hidden="true" /> Записать урок
-      </button>
+      <div className="row">
+        <button className="btn btn-primary" onClick={() => startLesson(student.id)}>
+          <Play size={15} aria-hidden="true" /> Начать урок
+        </button>
+        <button className="btn" onClick={() => setOpen(true)}>
+          <Plus size={16} aria-hidden="true" /> Записать прошедший
+        </button>
+      </div>
     )
   }
 
@@ -374,8 +381,11 @@ function LessonList({ lessons }: { lessons: Lesson[] }) {
         <li key={l.id} className="lesson">
           <div className="lesson-head">
             <strong>{formatDate(l.date)}</strong>
-            {l.plan?.title && <span>{l.plan.title}</span>}
+            {(l.title || l.plan?.title) && <span>{l.title || l.plan?.title}</span>}
             <span className="muted">{l.durationMin} мин</span>
+            <Link className="btn btn-small" to={`/lessons/${l.id}`} title="Открыть документ урока">
+              <FileText size={14} aria-hidden="true" /> {l.body ? 'Документ' : 'Написать план'}
+            </Link>
             <button
               className={`badge ${l.paid ? 'badge-active' : 'badge-unpaid'}`}
               title="Нажмите, чтобы переключить"

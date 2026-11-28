@@ -28,6 +28,8 @@ interface LessonRow {
   notes: string
   paid: boolean
   plan: LessonPlan | null
+  title: string
+  body: string
 }
 
 interface ScoreRow {
@@ -77,6 +79,8 @@ const lessonToRow = (l: Lesson): LessonRow => ({
   notes: l.notes,
   paid: l.paid,
   plan: l.plan ?? null,
+  title: l.title ?? '',
+  body: l.body ?? '',
 })
 
 const rowToLesson = (r: LessonRow): Lesson => ({
@@ -89,6 +93,8 @@ const rowToLesson = (r: LessonRow): Lesson => ({
   notes: r.notes,
   paid: r.paid,
   plan: r.plan ? normalizePlan(r.plan) : null,
+  title: r.title ?? '',
+  body: r.body ?? '',
 })
 
 const scoreToRow = (s: ScoreEntry): ScoreRow => ({
@@ -147,7 +153,7 @@ const rowToMaterial = (r: MaterialRow): Material => ({
 
 const STUDENT_COLS =
   'id, name, contact, parent_contact, status, start_date, exam_date, baseline_score, target_score, notes, created_at'
-const LESSON_COLS = 'id, student_id, date, duration_min, topics, homework, notes, paid, plan'
+const LESSON_COLS = 'id, student_id, date, duration_min, topics, homework, notes, paid, plan, title, body'
 const SCORE_COLS = 'id, student_id, date, source, score, notes'
 const MATERIAL_COLS = 'id, title, url, kind, skills, notes, created_at, set_id, body'
 

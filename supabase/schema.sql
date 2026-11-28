@@ -2493,3 +2493,14 @@ alter table public.materials add column if not exists body text not null default
 alter table public.materials drop constraint if exists materials_kind_check;
 alter table public.materials add constraint materials_kind_check
   check (kind in ('test', 'practice', 'guide', 'vocab', 'theory', 'video', 'other'));
+
+-- ============================================================================
+-- Документ урока (28.11.2026)
+-- ----------------------------------------------------------------------------
+-- План или конспект урока, который репетитор пишет в редакторе «как Google Docs» (#/lessons/<id>,
+-- src/lessonDoc/). title — название документа, body — HTML (чистится на клиенте: cleanDocHtml).
+-- Ученику не отдаётся: student_home читает только старый lessons.plan.
+-- ============================================================================
+
+alter table public.lessons add column if not exists title text not null default '';
+alter table public.lessons add column if not exists body  text not null default '';

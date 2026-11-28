@@ -1,7 +1,19 @@
-import { BookOpen, Database, FolderOpen, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Users } from 'lucide-react'
+import {
+  BookOpen,
+  Database,
+  FolderOpen,
+  LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Play,
+  Users,
+} from 'lucide-react'
 import { useState } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { Brand } from './components/Brand'
+import { QuickStartProvider } from './components/QuickStart'
+import { useQuickStart } from './quickStart'
+import { LessonDoc } from './lessonDoc/LessonDoc'
 import { CAN_EDIT_LIBRARY, SHOW_GUIDES } from './permissions'
 import { storeSidebarCollapsed, storedSidebarCollapsed } from './sidebar'
 import { SyncBanners } from './components/SyncBanners'
@@ -33,7 +45,22 @@ function ToSetViewer() {
 }
 
 export default function App() {
+  return (
+    <HashRouter>
+      <QuickStartProvider>
+        <Routes>
+          {/* Документ урока — во весь экран, без панели CRM (как редактор Google Docs) */}
+          <Route path="/lessons/:id" element={<LessonDoc />} />
+          <Route path="*" element={<CrmLayout />} />
+        </Routes>
+      </QuickStartProvider>
+    </HashRouter>
+  )
+}
+
+function CrmLayout() {
   const [collapsed, setCollapsed] = useState(storedSidebarCollapsed)
+  const { openQuickStart } = useQuickStart()
 
   const toggleSidebar = () => {
     storeSidebarCollapsed(!collapsed)
@@ -41,58 +68,69 @@ export default function App() {
   }
 
   return (
-    <HashRouter>
-      <div className={collapsed ? 'layout is-collapsed' : 'layout'}>
-        <aside className="sidebar">
-          <div className="sidebar-top">
-            <Brand />
-            <button
-              className="icon-btn sidebar-toggle"
-              onClick={toggleSidebar}
-              aria-expanded={!collapsed}
-              aria-label={collapsed ? 'Развернуть панель' : 'Свернуть панель'}
-              title={collapsed ? 'Развернуть панель' : 'Свернуть панель'}
-            >
-              {collapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
-            </button>
-          </div>
-          <div className="nav-label">Рабочее пространство</div>
-          <nav className="nav">
-            {NAV.map(({ to, label, icon: Icon, end }) => (
-              <NavLink key={to} to={to} end={end} aria-label={label} title={collapsed ? label : undefined}>
-                <Icon size={16} strokeWidth={2} aria-hidden="true" />
-                <span>{label}</span>
-              </NavLink>
-            ))}
-          </nav>
-          <div className="sidebar-foot">
-            <ThemeToggle />
-            <SyncStatus />
-          </div>
-        </aside>
-        <main className="main">
-          <SyncBanners />
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/students" element={<Students />} />
-            <Route path="/students/new" element={<StudentForm />} />
-            <Route path="/students/:id" element={<StudentDetail />} />
-            <Route path="/students/:id/edit" element={<StudentForm />} />
-            <Route path="/materials" element={<Materials />} />
-            <Route
-              path="/materials/guides/:id"
-              element={SHOW_GUIDES ? <GuideView /> : <Navigate to="/materials" replace />}
-            />
-            <Route path="/materials/:folder" element={<MaterialFolder />} />
-            <Route path="/sets/new" element={CAN_EDIT_LIBRARY ? <SetEditor /> : <Navigate to="/materials" replace />} />
-            <Route path="/sets/:id" element={<SetViewer />} />
-            <Route path="/sets/:id/edit" element={CAN_EDIT_LIBRARY ? <SetEditor /> : <ToSetViewer />} />
-            <Route path="/words" element={<VocabWords />} />
-            <Route path="/data" element={<DataPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </main>
-      </div>
-    </HashRouter>
+    <div className={collapsed ? 'layout is-collapsed' : 'layout'}>
+      <aside className="sidebar">
+        <div className="sidebar-top">
+          <Brand />
+          <button
+            className="icon-btn sidebar-toggle"
+            onClick={toggleSidebar}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? 'Развернуть панель' : 'Свернуть панель'}
+            title={collapsed ? 'Развернуть панель' : 'Свернуть панель'}
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={16} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={16} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+        <button
+          className="btn btn-primary quick-lesson"
+          onClick={() => openQuickStart()}
+          aria-label="Начать урок"
+          title={collapsed ? 'Начать урок' : 'Выбрать ученика и открыть документ урока'}
+        >
+          <Play size={15} aria-hidden="true" />
+          <span>Начать урок</span>
+        </button>
+        <div className="nav-label">Рабочее пространство</div>
+        <nav className="nav">
+          {NAV.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} aria-label={label} title={collapsed ? label : undefined}>
+              <Icon size={16} strokeWidth={2} aria-hidden="true" />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+        <div className="sidebar-foot">
+          <ThemeToggle />
+          <SyncStatus />
+        </div>
+      </aside>
+      <main className="main">
+        <SyncBanners />
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/students" element={<Students />} />
+          <Route path="/students/new" element={<StudentForm />} />
+          <Route path="/students/:id" element={<StudentDetail />} />
+          <Route path="/students/:id/edit" element={<StudentForm />} />
+          <Route path="/materials" element={<Materials />} />
+          <Route
+            path="/materials/guides/:id"
+            element={SHOW_GUIDES ? <GuideView /> : <Navigate to="/materials" replace />}
+          />
+          <Route path="/materials/:folder" element={<MaterialFolder />} />
+          <Route path="/sets/new" element={CAN_EDIT_LIBRARY ? <SetEditor /> : <Navigate to="/materials" replace />} />
+          <Route path="/sets/:id" element={<SetViewer />} />
+          <Route path="/sets/:id/edit" element={CAN_EDIT_LIBRARY ? <SetEditor /> : <ToSetViewer />} />
+          <Route path="/words" element={<VocabWords />} />
+          <Route path="/data" element={<DataPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+    </div>
   )
 }
