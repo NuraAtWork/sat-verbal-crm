@@ -70,7 +70,7 @@ export function VocabOverview() {
               return (
                 <tr key={r.student_id}>
                   <td>
-                    <Link to={`/students/${r.student_id}`}>{r.student!.name}</Link>
+                    <Link to={`/students/${r.student_id}/trainers`}>{r.student!.name}</Link>
                   </td>
                   <td className={stale ? 'error-text' : ''}>{lastLabel(r.last_reviewed_at)}</td>
                   <td className="num">{r.active_days}</td>

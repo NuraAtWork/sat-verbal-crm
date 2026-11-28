@@ -392,7 +392,7 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
     window.clearTimeout(timer.current)
     dirty.current = false
     dispatch({ type: 'lesson/delete', id: lesson.id })
-    navigate(student ? `/students/${student.id}` : '/')
+    navigate(student ? `/students/${student.id}/lessons` : '/')
   }
 
   // --- Клавиши ---
@@ -487,7 +487,7 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
         <nav className="ld-crumbs" aria-label="Навигация">
           <Link to="/students">Ученики</Link>
           <span aria-hidden="true">/</span>
-          {student ? <Link to={`/students/${student.id}`}>{student.name}</Link> : <span>Ученик удалён</span>}
+          {student ? <Link to={`/students/${student.id}/lessons`}>{student.name}</Link> : <span>Ученик удалён</span>}
           <span aria-hidden="true">/</span>
           <span>Урок {formatDate(meta.date)}</span>
         </nav>
@@ -565,9 +565,6 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
               + темы урока
             </button>
           )}
-          <span className={`badge ${meta.paid ? 'badge-active' : 'badge-unpaid'}`}>
-            {meta.paid ? 'оплачен' : 'не оплачен'}
-          </span>
         </div>
       </div>
 
@@ -973,10 +970,6 @@ function LessonDetails(props: { lesson: Lesson; onChange: (patch: Partial<Lesson
           />
         </label>
       </div>
-      <label className="field checkbox">
-        <input type="checkbox" checked={lesson.paid} onChange={(e) => onChange({ paid: e.target.checked })} />
-        <span>Оплачен</span>
-      </label>
       <div className="field">
         <span>Темы</span>
         <div className="chips">
@@ -1011,7 +1004,10 @@ function LessonDetails(props: { lesson: Lesson; onChange: (patch: Partial<Lesson
           onChange={(e) => onChange({ notes: e.target.value })}
         />
       </label>
-      <p className="muted small">Сохраняется само. Ученик план не видит.</p>
+      <p className="muted small">
+        Сохраняется само. Ученик план не видит. Оплату отмечайте в журнале — здесь её не видно, чтобы экран можно было
+        показывать ученику.
+      </p>
     </aside>
   )
 }

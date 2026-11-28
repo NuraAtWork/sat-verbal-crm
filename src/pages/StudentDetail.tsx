@@ -1,6 +1,19 @@
-import { FileText, Pencil, Play, Plus, X } from 'lucide-react'
+import {
+  ClipboardList,
+  Dumbbell,
+  FileText,
+  KeyRound,
+  LayoutDashboard,
+  NotebookPen,
+  Pencil,
+  Play,
+  Plus,
+  Target,
+  TrendingUp,
+  X,
+} from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, NavLink, Navigate, useParams } from 'react-router-dom'
 import { StudentAssignments } from '../components/Assignments'
 import { useQuickStart } from '../quickStart'
 import { NextSets, SkillAnalyticsCard } from '../components/SkillAnalytics'
@@ -17,8 +30,21 @@ import { useSkillAnalytics } from '../useSkillAnalytics'
 import { useStore } from '../useStore'
 import type { Lesson, Student } from '../types'
 
+/** Вкладки карточки ученика; id — сегмент адреса `#/students/<id>/<вкладка>` (у «Обзора» сегмента нет). */
+const TABS = [
+  { id: '', label: 'Обзор', icon: LayoutDashboard },
+  { id: 'lessons', label: 'Уроки', icon: NotebookPen },
+  { id: 'tasks', label: 'Задания', icon: ClipboardList },
+  { id: 'skills', label: 'Навыки', icon: Target },
+  { id: 'scores', label: 'Баллы', icon: TrendingUp },
+  { id: 'trainers', label: 'Тренеры', icon: Dumbbell },
+  { id: 'access', label: 'Кабинет и Telegram', icon: KeyRound },
+] as const
+
+type StudentTab = (typeof TABS)[number]['id']
+
 export function StudentDetail() {
-  const { id } = useParams()
+  const { id, tab: tabParam = '' } = useParams()
   const { db } = useStore()
   const student = db.students.find((s) => s.id === id)
   // Аналитика по навыкам (облако): reloadKey перечитывает и её, и список заданий.
@@ -34,10 +60,14 @@ export function StudentDetail() {
       </div>
     )
   }
+  const tab = TABS.find((t) => t.id === tabParam)
+  const base = `/students/${student.id}`
+  if (!tab) return <Navigate to={base} replace />
 
   const scores = scoresOf(db, student.id)
   const lessons = lessonsOf(db, student.id)
   const latest = scores.length ? scores[scores.length - 1].score : null
+  const counts: Partial<Record<StudentTab, number>> = { lessons: lessons.length, scores: scores.length }
 
   return (
     <div className="page">
@@ -48,102 +78,196 @@ export function StudentDetail() {
         <h1>
           {student.name} <StatusBadge status={student.status} />
         </h1>
-        <Link className="btn" to={`/students/${student.id}/edit`}>
+        <Link className="btn" to={`${base}/edit`}>
           <Pencil size={15} aria-hidden="true" /> Редактировать
         </Link>
       </div>
 
-      <div className="stats">
-        <div className="stat">
-          <span className="stat-value">{student.baselineScore ?? '—'}</span>
-          <span className="stat-label">Стартовый балл</span>
-        </div>
-        <div className="stat">
-          <span className="stat-value">{latest ?? '—'}</span>
-          <span className="stat-label">Последний тест</span>
-        </div>
-        <div className="stat">
-          <span className="stat-value">{student.targetScore ?? '—'}</span>
-          <span className="stat-label">Цель</span>
-        </div>
-        <div className="stat">
-          <span className="stat-value small-value">{student.examDate ? formatDate(student.examDate) : '—'}</span>
-          <span className="stat-label">Экзамен {student.examDate && `· ${describeExam(student.examDate)}`}</span>
-        </div>
-      </div>
+      <nav className="tabs" aria-label="Разделы карточки ученика">
+        {TABS.map((t) => (
+          <NavLink
+            key={t.id}
+            to={t.id ? `${base}/${t.id}` : base}
+            end
+            replace
+            className={({ isActive }) => (isActive ? 'tab is-active' : 'tab')}
+          >
+            <t.icon size={15} aria-hidden="true" />
+            <span>{t.label}</span>
+            {counts[t.id] ? <span className="tab-count">{counts[t.id]}</span> : null}
+          </NavLink>
+        ))}
+      </nav>
 
-      <div className="grid-2">
+      {tab.id === '' && (
+        <>
+          <div className="stats">
+            <div className="stat">
+              <span className="stat-value">{student.baselineScore ?? '—'}</span>
+              <span className="stat-label">Стартовый балл</span>
+            </div>
+            <div className="stat">
+              <span className="stat-value">{latest ?? '—'}</span>
+              <span className="stat-label">Последний тест</span>
+            </div>
+            <div className="stat">
+              <span className="stat-value">{student.targetScore ?? '—'}</span>
+              <span className="stat-label">Цель</span>
+            </div>
+            <div className="stat">
+              <span className="stat-value small-value">{student.examDate ? formatDate(student.examDate) : '—'}</span>
+              <span className="stat-label">Экзамен {student.examDate && `· ${describeExam(student.examDate)}`}</span>
+            </div>
+          </div>
+
+          <div className="grid-2">
+            <section className="card">
+              <h2>Профиль</h2>
+              <dl className="dl">
+                <dt>Контакт</dt>
+                <dd>{student.contact || '—'}</dd>
+                <dt>Родитель</dt>
+                <dd>{student.parentContact || '—'}</dd>
+                <dt>Занимается с</dt>
+                <dd>{formatDate(student.startDate)}</dd>
+                <dt>Уроков</dt>
+                <dd>
+                  {lessons.length}
+                  {lessons.some((l) => !l.paid) && (
+                    <span className="muted"> · не оплачено: {lessons.filter((l) => !l.paid).length}</span>
+                  )}
+                </dd>
+              </dl>
+              {student.notes && <p className="notes">{student.notes}</p>}
+            </section>
+
+            <LastLesson lessons={lessons} studentId={student.id} />
+          </div>
+
+          {skillData.enabled && <NextSets data={skillData} studentId={student.id} onAssigned={reload} />}
+        </>
+      )}
+
+      {tab.id === 'lessons' && (
         <section className="card">
-          <h2>Профиль</h2>
-          <dl className="dl">
-            <dt>Контакт</dt>
-            <dd>{student.contact || '—'}</dd>
-            <dt>Родитель</dt>
-            <dd>{student.parentContact || '—'}</dd>
-            <dt>Занимается с</dt>
-            <dd>{formatDate(student.startDate)}</dd>
-            <dt>Уроков</dt>
-            <dd>
-              {lessons.length}
-              {lessons.some((l) => !l.paid) && (
-                <span className="muted"> · не оплачено: {lessons.filter((l) => !l.paid).length}</span>
-              )}
-            </dd>
-          </dl>
-          {student.notes && <p className="notes">{student.notes}</p>}
+          <h2>Уроки</h2>
+          <AddLessonForm student={student} />
+          <LessonList lessons={lessons} />
         </section>
+      )}
 
-        {skillData.enabled ? (
-          <NextSets data={skillData} studentId={student.id} onAssigned={reload} />
+      {tab.id === 'tasks' && (
+        <section className="card">
+          <h2>Задания</h2>
+          <StudentAssignments key={reloadKey} student={student} />
+        </section>
+      )}
+
+      {tab.id === 'skills' &&
+        // В облаке «проходили на уроках» и «как решает» — одна таблица навыков вместо «Пройденных тем».
+        (skillData.enabled ? (
+          <SkillAnalyticsCard data={skillData} lessons={lessons} onReload={reload} />
         ) : (
           <section className="card">
             <h2>Пройденные темы</h2>
             <SkillCoverage lessons={lessons} />
           </section>
+        ))}
+
+      {tab.id === 'scores' && (
+        <section className="card">
+          <h2>Прогресс R&W</h2>
+          <ScoreChart scores={scores} baseline={student.baselineScore} target={student.targetScore} />
+          <ScoreList studentId={student.id} />
+          <AddScoreForm student={student} />
+        </section>
+      )}
+
+      {tab.id === 'trainers' && (
+        <>
+          <section className="card">
+            <h2>Словарь</h2>
+            <StudentVocab key={student.id} student={student} />
+          </section>
+          <section className="card">
+            <h2>Грамматика</h2>
+            <StudentGrammar key={student.id} student={student} />
+          </section>
+        </>
+      )}
+
+      {tab.id === 'access' && (
+        <>
+          <section className="card">
+            <h2>Кабинет ученика</h2>
+            <StudentPortal key={student.id} student={student} />
+          </section>
+          <section className="card">
+            <h2>Telegram</h2>
+            <StudentTelegram key={student.id} student={student} />
+          </section>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Последний урок на «Обзоре»: дата, тема, ДЗ, документ и быстрый старт. */
+function LastLesson({ lessons, studentId }: { lessons: Lesson[]; studentId: string }) {
+  const { startLesson } = useQuickStart()
+  const last = lessons[0]
+  return (
+    <section className="card">
+      <div className="row spread">
+        <h2>Последний урок</h2>
+        {last && (
+          <Link className="muted small" to={`/students/${studentId}/lessons`}>
+            Все уроки →
+          </Link>
         )}
       </div>
-
-      {/* В облаке «проходили на уроках» и «как решает» — одна таблица навыков вместо «Пройденных тем». */}
-      {skillData.enabled && <SkillAnalyticsCard data={skillData} lessons={lessons} onReload={reload} />}
-
-      <section className="card">
-        <h2>Кабинет ученика</h2>
-        <StudentPortal key={student.id} student={student} />
-      </section>
-
-      <section className="card">
-        <h2>Задания</h2>
-        <StudentAssignments key={reloadKey} student={student} />
-      </section>
-
-      <section className="card">
-        <h2>Словарь</h2>
-        <StudentVocab key={student.id} student={student} />
-      </section>
-
-      <section className="card">
-        <h2>Грамматика</h2>
-        <StudentGrammar key={student.id} student={student} />
-      </section>
-
-      <section className="card">
-        <h2>Telegram</h2>
-        <StudentTelegram key={student.id} student={student} />
-      </section>
-
-      <section className="card">
-        <h2>Прогресс R&W</h2>
-        <ScoreChart scores={scores} baseline={student.baselineScore} target={student.targetScore} />
-        <ScoreList studentId={student.id} />
-        <AddScoreForm student={student} />
-      </section>
-
-      <section className="card">
-        <h2>Уроки</h2>
-        <AddLessonForm student={student} />
-        <LessonList lessons={lessons} />
-      </section>
-    </div>
+      {last ? (
+        <div className="last-lesson">
+          <div>
+            <strong>{formatDate(last.date)}</strong>
+            {(last.title || last.plan?.title) && <span> · {last.title || last.plan?.title}</span>}
+          </div>
+          {last.topics.length > 0 && (
+            <div className="chips">
+              {last.topics.map((t) => (
+                <span key={t} className="chip chip-on small">
+                  {skillName(t)}
+                </span>
+              ))}
+            </div>
+          )}
+          {last.homework && (
+            <div>
+              <span className="muted">ДЗ:</span> {last.homework}
+            </div>
+          )}
+          <div className="row">
+            <button className="btn btn-small btn-primary" onClick={() => startLesson(studentId)}>
+              <Play size={13} aria-hidden="true" /> {last.date === today() ? 'Продолжить урок' : 'Начать урок'}
+            </button>
+            {last.date !== today() && (
+              <Link className="btn btn-small" to={`/lessons/${last.id}`}>
+                <FileText size={14} aria-hidden="true" /> {last.body ? 'План прошлого урока' : 'Написать план'}
+              </Link>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="last-lesson">
+          <p className="muted">Уроков пока не было.</p>
+          <div className="row">
+            <button className="btn btn-small btn-primary" onClick={() => startLesson(studentId)}>
+              <Play size={13} aria-hidden="true" /> Начать урок
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -285,8 +409,7 @@ function AddLessonForm({ student }: { student: Student }) {
     )
   }
 
-  const toggle = (id: string) =>
-    setTopics((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]))
+  const toggle = (id: string) => setTopics((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]))
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()

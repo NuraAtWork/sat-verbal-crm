@@ -9,7 +9,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useState } from 'react'
-import { HashRouter, NavLink, Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { HashRouter, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { Brand } from './components/Brand'
 import { QuickStartProvider } from './components/QuickStart'
 import { useQuickStart } from './quickStart'
@@ -55,12 +55,28 @@ export default function App() {
 }
 
 function CrmLayout() {
-  const [collapsed, setCollapsed] = useState(storedSidebarCollapsed)
+  const [collapsedPref, setCollapsedPref] = useState(storedSidebarCollapsed)
+  // На документе урока панель свёрнута (больше места, меньше лишнего при показе экрана ученику).
+  // Развернуть можно вручную — до ухода со страницы; сохранённая настройка панели при этом не меняется.
+  const { pathname } = useLocation()
+  const onLessonDoc = pathname.startsWith('/lessons/')
+  const [docExpanded, setDocExpanded] = useState(false)
+  const [seenPath, setSeenPath] = useState(pathname)
+  if (seenPath !== pathname) {
+    // Перешли на другую страницу — при следующем открытии документа панель снова свёрнута.
+    setSeenPath(pathname)
+    setDocExpanded(false)
+  }
+  const collapsed = onLessonDoc ? !docExpanded : collapsedPref
   const { openQuickStart } = useQuickStart()
 
   const toggleSidebar = () => {
-    storeSidebarCollapsed(!collapsed)
-    setCollapsed(!collapsed)
+    if (onLessonDoc) {
+      setDocExpanded(collapsed)
+      return
+    }
+    storeSidebarCollapsed(!collapsedPref)
+    setCollapsedPref(!collapsedPref)
   }
 
   return (
@@ -113,6 +129,7 @@ function CrmLayout() {
           <Route path="/students/new" element={<StudentForm />} />
           <Route path="/students/:id" element={<StudentDetail />} />
           <Route path="/students/:id/edit" element={<StudentForm />} />
+          <Route path="/students/:id/:tab" element={<StudentDetail />} />
           <Route path="/materials" element={<Materials />} />
           <Route
             path="/materials/guides/:id"
