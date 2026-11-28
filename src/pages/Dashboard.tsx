@@ -1,5 +1,6 @@
-import { GraduationCap, Plus } from 'lucide-react'
+import { FileText, GraduationCap, Play, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useQuickStart } from '../quickStart'
 import { StatusBadge } from '../components/StatusBadge'
 import { VocabOverview } from '../components/VocabOverview'
 import { addDays, describeExam, formatDate, today } from '../dates'
@@ -10,6 +11,7 @@ import { useStore } from '../useStore'
 
 export function Dashboard() {
   const { db, dispatch, sync } = useStore()
+  const { openQuickStart } = useQuickStart()
   const t = today()
   const weekAgo = addDays(t, -7)
 
@@ -65,9 +67,14 @@ export function Dashboard() {
     <div className="page">
       <div className="page-head">
         <h1>Обзор</h1>
-        <Link className="btn btn-primary" to="/students/new">
-          <Plus size={16} aria-hidden="true" /> Ученик
-        </Link>
+        <div className="row">
+          <Link className="btn" to="/students/new">
+            <Plus size={16} aria-hidden="true" /> Ученик
+          </Link>
+          <button className="btn btn-primary" onClick={() => openQuickStart()}>
+            <Play size={15} aria-hidden="true" /> Начать урок
+          </button>
+        </div>
       </div>
 
       <div className="stats">
@@ -119,7 +126,10 @@ export function Dashboard() {
                   <Link to={`/students/${l.studentId}`}>{studentName(l.studentId)}</Link>
                   <span className="muted">
                     {formatDate(l.date)}
-                    {l.topics.length > 0 && ` · ${l.topics.map(skillName).join(', ')}`}
+                    {l.title ? ` · ${l.title}` : l.topics.length > 0 && ` · ${l.topics.map(skillName).join(', ')}`}
+                    <Link className="doc-link" to={`/lessons/${l.id}`} title="Документ урока" aria-label="Документ урока">
+                      <FileText size={14} aria-hidden="true" />
+                    </Link>
                   </span>
                 </li>
               ))}
