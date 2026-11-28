@@ -48,11 +48,7 @@ export default function App() {
   return (
     <HashRouter>
       <QuickStartProvider>
-        <Routes>
-          {/* Документ урока — во весь экран, без панели CRM (как редактор Google Docs) */}
-          <Route path="/lessons/:id" element={<LessonDoc />} />
-          <Route path="*" element={<CrmLayout />} />
-        </Routes>
+        <CrmLayout />
       </QuickStartProvider>
     </HashRouter>
   )
@@ -126,6 +122,7 @@ function CrmLayout() {
           <Route path="/sets/new" element={CAN_EDIT_LIBRARY ? <SetEditor /> : <Navigate to="/materials" replace />} />
           <Route path="/sets/:id" element={<SetViewer />} />
           <Route path="/sets/:id/edit" element={CAN_EDIT_LIBRARY ? <SetEditor /> : <ToSetViewer />} />
+          <Route path="/lessons/:id" element={<LessonDoc />} />
           <Route path="/words" element={<VocabWords />} />
           <Route path="/data" element={<DataPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

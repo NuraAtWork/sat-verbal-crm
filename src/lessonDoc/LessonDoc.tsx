@@ -5,43 +5,29 @@ import {
   AlignRight,
   Baseline,
   Bold,
-  Calendar,
   ChevronDown,
-  ChevronUp,
-  ClipboardPaste,
   CloudAlert,
   CloudCheck,
   CloudUpload,
   Copy,
   Download,
   ExternalLink,
-  FilePlus2,
   FileText,
   Highlighter,
-  IndentDecrease,
-  IndentIncrease,
   Italic,
-  Keyboard,
   Library,
   Link as LinkIcon,
   List,
   ListChecks,
   ListOrdered,
   ListTree,
-  Minus,
+  MoreHorizontal,
   NotebookPen,
-  PaintRoller,
   Pencil,
-  Plus,
   Printer,
   Redo2,
   RemoveFormatting,
-  Scissors,
-  SeparatorHorizontal,
   Strikethrough,
-  Subscript,
-  Superscript,
-  TextSelect,
   Trash2,
   Underline,
   Undo2,
@@ -59,28 +45,21 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type ReactNode,
 } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { initials, useQuickStart } from '../quickStart'
 import { formatDate, today } from '../dates'
 import { newId } from '../db'
-import { SKILLS } from '../sat'
+import { useQuickStart } from '../quickStart'
+import { SKILLS, skillName } from '../sat'
 import type { Lesson, Material } from '../types'
 import { useStore } from '../useStore'
 import {
   BLOCK_STYLES,
-  DEFAULT_FONT,
-  DEFAULT_SIZE,
   EMPTY_FORMAT,
-  FONTS,
-  FONT_SIZES,
-  LINE_SPACINGS,
-  PALETTE,
-  ZOOMS,
+  HIGHLIGHTS,
+  TEXT_COLORS,
   cleanDocHtml,
   docIsBlank,
-  docStats,
   docText,
   downloadFile,
   ensureParagraph,
@@ -95,42 +74,31 @@ import {
   setAlign,
   setBlockStyle,
   setColor,
-  setFontName,
-  setFontSize,
   setHighlight,
-  setLineSpacing,
   standaloneHtml,
   toggleList,
   type BlockStyleId,
   type FormatState,
 } from './editor'
-import { DropButton, MenuBar, MenuList, Tb, type MenuItem } from './Menus'
+import { DropButton, MenuList, Tb } from './Menus'
 import { keepFocus, useDismiss } from './popup'
 import './lessonDoc.css'
 
 const SAVE_DELAY = 800
-const PREFS_KEY = 'verbal-crm:lesson-doc'
+const OUTLINE_KEY = 'verbal-crm:lesson-doc-outline'
+/** Цвет текста по умолчанию на бумаге (как --text светлой темы). */
+const INK = '#111318'
 
-interface Prefs {
-  zoom: number
-  ruler: boolean
-  outline: boolean
-}
-
-function loadPrefs(): Prefs {
+function loadOutline(): boolean {
   try {
-    const v = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<Prefs>
-    return {
-      zoom: ZOOMS.includes(v.zoom ?? 0) ? (v.zoom as number) : 100,
-      ruler: v.ruler ?? true,
-      outline: v.outline ?? window.innerWidth >= 1280,
-    }
+    const v = localStorage.getItem(OUTLINE_KEY)
+    return v === null ? window.innerWidth >= 1280 : v === '1'
   } catch {
-    return { zoom: 100, ruler: true, outline: false }
+    return false
   }
 }
 
-/** Документ урока: страница «как Google Docs» поверх записи урока в журнале. */
+/** Документ урока: план или конспект поверх записи урока в журнале. */
 export function LessonDoc() {
   const { id } = useParams()
   const { db } = useStore()
@@ -138,11 +106,9 @@ export function LessonDoc() {
 
   if (!lesson) {
     return (
-      <div className="gd-missing">
+      <div className="page">
         <p>Урок не найден — возможно, его удалили.</p>
-        <Link className="btn" to="/">
-          На обзор
-        </Link>
+        <Link to="/">← На обзор</Link>
       </div>
     )
   }
@@ -155,7 +121,12 @@ interface Heading {
   index: number
 }
 
-type Dialog = null | 'link' | 'stats' | 'keys'
+interface LinkEdit {
+  href: string
+  text: string
+  existing: boolean
+  library: boolean
+}
 
 function DocEditor({ lesson }: { lesson: Lesson }) {
   const { db, dispatch, sync } = useStore()
@@ -173,29 +144,21 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
   const [meta, setMeta] = useState<Lesson>(lesson)
   const [unsaved, setUnsaved] = useState(false)
   const [fmt, setFmt] = useState<FormatState>(EMPTY_FORMAT)
-  const [prefs, setPrefs] = useState<Prefs>(loadPrefs)
-  const [compact, setCompact] = useState(false)
+  const [outline, setOutline] = useState(loadOutline)
   const [details, setDetails] = useState(false)
   const [headings, setHeadings] = useState<Heading[]>([])
   const [empty, setEmpty] = useState(!lesson.body)
-  const [dialog, setDialog] = useState<Dialog>(null)
-  const [statsHtml, setStatsHtml] = useState('')
-  const [linkEdit, setLinkEdit] = useState<{ href: string; text: string; existing: boolean; library: boolean }>({
-    href: '',
-    text: '',
-    existing: false,
-    library: false,
-  })
+  const [linkEdit, setLinkEdit] = useState<LinkEdit | null>(null)
   const [bubble, setBubble] = useState<{ href: string; x: number; y: number } | null>(null)
-  const painter = useRef<FormatState | null>(null)
-  const [painting, setPainting] = useState(false)
 
-  const updatePrefs = (patch: Partial<Prefs>) =>
-    setPrefs((p) => {
-      const next = { ...p, ...patch }
-      localStorage.setItem(PREFS_KEY, JSON.stringify(next))
-      return next
-    })
+  const toggleOutline = () => {
+    setOutline(!outline)
+    try {
+      localStorage.setItem(OUTLINE_KEY, outline ? '0' : '1')
+    } catch {
+      // настройка вида — не страшно, если не запомнится
+    }
+  }
 
   // --- Сохранение: через 0,8 с после последней правки (и сразу при уходе со страницы) ---
 
@@ -250,7 +213,7 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
     const list: Heading[] = []
     el.querySelectorAll('h1, h2, h3').forEach((h, index) => {
       const text = (h.textContent ?? '').trim()
-      if (text) list.push({ level: h.classList.contains('ds-title') ? 0 : Number(h.tagName[1]), text, index })
+      if (text) list.push({ level: Number(h.tagName[1]), text, index })
     })
     setHeadings(list)
     setEmpty(!(el.textContent ?? '').trim() && !el.querySelector('hr, li'))
@@ -270,7 +233,6 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
       el.focus()
       restoreRange(caretAtStart(el))
     }
-    // Только при открытии: дальше документ живёт в DOM, а в базу уходит при сохранении.
   }, [scanDoc])
 
   const refresh = useCallback(() => {
@@ -287,16 +249,21 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
     } else setBubble(null)
   }, [])
 
-  // Панели и масштаб сдвигают лист — подсказка ссылки должна ехать вместе с текстом.
+  useEffect(() => {
+    const onScroll = () => setBubble((b) => (b ? null : b))
+    document.addEventListener('selectionchange', refresh)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      document.removeEventListener('selectionchange', refresh)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [refresh])
+
+  // Панели сдвигают лист — подсказка ссылки едет вместе с текстом.
   useEffect(() => {
     const id = requestAnimationFrame(refresh)
     return () => cancelAnimationFrame(id)
-  }, [refresh, details, prefs, compact])
-
-  useEffect(() => {
-    document.addEventListener('selectionchange', refresh)
-    return () => document.removeEventListener('selectionchange', refresh)
-  }, [refresh])
+  }, [refresh, details, outline])
 
   const changed = () => {
     touch()
@@ -318,7 +285,6 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
 
   const toggle = (cmd: string) => run(() => exec(cmd))
   const setStyle = (id: BlockStyleId) => run((el) => setBlockStyle(el, id))
-  const sizeTo = (pt: number) => run((el) => setFontSize(el, Math.min(400, Math.max(1, pt))))
   const list = (kind: 'ul' | 'ol' | 'check') => run((el) => toggleList(el, kind))
   const clearFormat = () =>
     run((el) => {
@@ -326,37 +292,6 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
       exec('unlink')
       setBlockStyle(el, 'p')
     })
-
-  const startPainter = () => {
-    if (painting) {
-      painter.current = null
-      setPainting(false)
-      return
-    }
-    painter.current = fmt
-    setPainting(true)
-  }
-
-  const applyPainter = () => {
-    const f = painter.current
-    const el = editorRef.current
-    if (!f || !el) return
-    const sel = document.getSelection()
-    if (!sel || sel.isCollapsed || !selectionIn(el)) return
-    painter.current = null
-    setPainting(false)
-    run((root) => {
-      exec('removeFormat')
-      if (f.bold) exec('bold')
-      if (f.italic) exec('italic')
-      if (f.underline) exec('underline')
-      if (f.strike) exec('strikeThrough')
-      if (f.font !== DEFAULT_FONT) setFontName(f.font)
-      if (f.color && f.color !== '#000000') setColor(f.color)
-      if (f.highlight) setHighlight(f.highlight)
-      if (f.size !== DEFAULT_SIZE) setFontSize(root, f.size)
-    })
-  }
 
   const openLink = (library = false) => {
     const el = editorRef.current
@@ -381,17 +316,21 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
       library,
     })
     setBubble(null)
-    setDialog('link')
+  }
+
+  const closeLink = () => {
+    setLinkEdit(null)
+    editorRef.current?.focus()
+    restoreRange(rangeRef.current)
   }
 
   const applyLink = (href: string, text: string) => {
     const url = normalizeUrl(href)
-    if (!url) return
     const el = editorRef.current
-    if (!el) return
+    if (!url || !el) return
     el.focus()
     insertLink(url, text, rangeRef.current)
-    setDialog(null)
+    setLinkEdit(null)
     changed()
     refresh()
   }
@@ -406,48 +345,28 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
       exec('unlink')
     })
 
-  const insertDate = () =>
-    run(() =>
-      exec('insertText', new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })),
-    )
-
-  const pasteFromMenu = async () => {
-    try {
-      const text = await navigator.clipboard.readText()
-      run(() => exec('insertHTML', textToParagraphs(text)))
-    } catch {
-      alert('Браузер не разрешил вставку из меню. Нажмите Ctrl+V.')
-    }
-  }
-
-  const openStats = () => {
-    setStatsHtml(editorRef.current?.innerHTML ?? '')
-    setDialog('stats')
-  }
-
   const print = () => {
     flush()
     window.print()
   }
 
-  const docTitle = () => (meta.title ?? '').trim() || defaultTitle(lesson, student?.name)
+  const docTitle = () => (meta.title ?? '').trim() || defaultTitle(meta)
 
-  const download = (kind: 'html' | 'doc' | 'txt') => {
+  const download = (kind: 'doc' | 'txt') => {
     const body = editorRef.current?.innerHTML ?? ''
     const name =
       docTitle()
         .replace(/[\\/:*?"<>|]+/g, ' ')
         .trim() || 'Урок'
     if (kind === 'txt') downloadFile(`${name}.txt`, 'text/plain;charset=utf-8', docText(body))
-    else if (kind === 'doc') downloadFile(`${name}.doc`, 'application/msword', standaloneHtml(docTitle(), body))
-    else downloadFile(`${name}.html`, 'text/html;charset=utf-8', standaloneHtml(docTitle(), body))
+    else downloadFile(`${name}.doc`, 'application/msword', standaloneHtml(docTitle(), body))
   }
 
   const copyForStudent = () => {
     flush()
     openQuickStart({
       title: 'Копия для другого ученика',
-      hint: 'Появится урок на сегодня у выбранного ученика с этим же документом.',
+      hint: 'У выбранного ученика появится урок на сегодня с этим же планом.',
       onPick: (studentId) => {
         const raw = editorRef.current?.innerHTML ?? ''
         const copy: Lesson = {
@@ -469,7 +388,7 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
   }
 
   const deleteLesson = () => {
-    if (!confirm('Удалить урок вместе с документом? Это нельзя отменить.')) return
+    if (!confirm('Удалить урок вместе с планом? Это нельзя отменить.')) return
     window.clearTimeout(timer.current)
     dirty.current = false
     dispatch({ type: 'lesson/delete', id: lesson.id })
@@ -487,15 +406,6 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
       } else if (mod && !e.shiftKey && e.code === 'KeyS') {
         e.preventDefault()
         flush()
-      } else if (mod && e.shiftKey && e.code === 'KeyF') {
-        e.preventDefault()
-        setCompact((c) => !c)
-      } else if (mod && e.code === 'Slash') {
-        e.preventDefault()
-        setDialog('keys')
-      } else if (mod && e.shiftKey && e.code === 'KeyC') {
-        e.preventDefault()
-        openStats()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -510,8 +420,7 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
       fn()
     }
     if (mod && e.altKey && /^Digit[0-3]$/.test(code)) {
-      const id = (['p', 'h1', 'h2', 'h3'] as const)[Number(code.slice(5))]
-      return handled(() => setStyle(id))
+      return handled(() => setStyle((['p', 'h1', 'h2', 'h3'] as const)[Number(code.slice(5))]))
     }
     if (mod && e.shiftKey && code === 'Digit7') return handled(() => list('ol'))
     if (mod && e.shiftKey && code === 'Digit8') return handled(() => list('ul'))
@@ -519,17 +428,11 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
     if (mod && e.shiftKey && code === 'KeyL') return handled(() => run(() => setAlign('left')))
     if (mod && e.shiftKey && code === 'KeyE') return handled(() => run(() => setAlign('center')))
     if (mod && e.shiftKey && code === 'KeyR') return handled(() => run(() => setAlign('right')))
-    if (mod && e.shiftKey && code === 'KeyJ') return handled(() => run(() => setAlign('justify')))
-    if (mod && e.shiftKey && code === 'Period') return handled(() => sizeTo(fmt.size + 1))
-    if (mod && e.shiftKey && code === 'Comma') return handled(() => sizeTo(fmt.size - 1))
-    if (mod && !e.shiftKey && code === 'Period') return handled(() => toggle('superscript'))
-    if (mod && !e.shiftKey && code === 'Comma') return handled(() => toggle('subscript'))
     if (mod && code === 'Backslash') return handled(clearFormat)
     if (mod && code === 'KeyK') return handled(() => openLink())
     if (e.altKey && e.shiftKey && code === 'Digit5') return handled(() => toggle('strikeThrough'))
     if (code === 'Tab' && !mod) {
-      const inList = !!fmt.list
-      if (inList || e.shiftKey) return handled(() => run((el) => indent(el, e.shiftKey ? -1 : 1)))
+      if (fmt.list || e.shiftKey) return handled(() => run((el) => indent(el, e.shiftKey ? -1 : 1)))
       return handled(() => run(() => exec('insertText', '\t')))
     }
   }
@@ -556,7 +459,7 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
 
   const onMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
     const li = (e.target as HTMLElement).closest('ul.checklist > li')
-    if (li && e.clientX - li.getBoundingClientRect().left < 22) {
+    if (li && e.clientX - li.getBoundingClientRect().left < 24) {
       e.preventDefault()
       li.classList.toggle('checked')
       changed()
@@ -570,522 +473,271 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
 
   const scrollToHeading = (index: number) => {
     const h = editorRef.current?.querySelectorAll('h1, h2, h3')[index]
-    h?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    h?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
-  // --- Меню ---
-
-  const menus: { label: string; items: MenuItem[] }[] = [
-    {
-      label: 'Файл',
-      items: [
-        { label: 'Новый урок', icon: <FilePlus2 size={16} />, onSelect: () => openQuickStart() },
-        { label: 'Копия для другого ученика', icon: <Copy size={16} />, onSelect: copyForStudent },
-        'sep',
-        {
-          label: 'Скачать',
-          icon: <Download size={16} />,
-          sub: [
-            { label: 'Документ Word (.doc)', onSelect: () => download('doc') },
-            { label: 'Веб-страница (.html)', onSelect: () => download('html') },
-            { label: 'Обычный текст (.txt)', onSelect: () => download('txt') },
-          ],
-        },
-        { label: 'Детали урока', icon: <NotebookPen size={16} />, onSelect: () => setDetails(true) },
-        'sep',
-        { label: 'Печать', icon: <Printer size={16} />, keys: 'Ctrl+P', onSelect: print },
-        'sep',
-        { label: 'Удалить урок', icon: <Trash2 size={16} />, danger: true, onSelect: deleteLesson },
-      ],
-    },
-    {
-      label: 'Правка',
-      items: [
-        { label: 'Отменить', icon: <Undo2 size={16} />, keys: 'Ctrl+Z', onSelect: () => toggle('undo') },
-        { label: 'Повторить', icon: <Redo2 size={16} />, keys: 'Ctrl+Y', onSelect: () => toggle('redo') },
-        'sep',
-        { label: 'Вырезать', icon: <Scissors size={16} />, keys: 'Ctrl+X', onSelect: () => toggle('cut') },
-        { label: 'Копировать', icon: <Copy size={16} />, keys: 'Ctrl+C', onSelect: () => toggle('copy') },
-        { label: 'Вставить', icon: <ClipboardPaste size={16} />, keys: 'Ctrl+V', onSelect: () => void pasteFromMenu() },
-        'sep',
-        { label: 'Выбрать все', icon: <TextSelect size={16} />, keys: 'Ctrl+A', onSelect: () => toggle('selectAll') },
-        { label: 'Удалить', icon: <Trash2 size={16} />, onSelect: () => toggle('delete') },
-      ],
-    },
-    {
-      label: 'Вид',
-      items: [
-        { label: 'Показать линейку', checked: prefs.ruler, onSelect: () => updatePrefs({ ruler: !prefs.ruler }) },
-        {
-          label: 'Структура документа',
-          checked: prefs.outline,
-          onSelect: () => updatePrefs({ outline: !prefs.outline }),
-        },
-        { label: 'Детали урока', checked: details, onSelect: () => setDetails(!details) },
-        'sep',
-        {
-          label: compact ? 'Показать меню' : 'Скрыть меню',
-          keys: 'Ctrl+Shift+F',
-          onSelect: () => setCompact(!compact),
-        },
-        {
-          label: 'Масштаб',
-          sub: ZOOMS.map((z) => ({
-            label: `${z}%`,
-            checked: prefs.zoom === z,
-            onSelect: () => updatePrefs({ zoom: z }),
-          })),
-        },
-      ],
-    },
-    {
-      label: 'Вставка',
-      items: [
-        { label: 'Ссылка', icon: <LinkIcon size={16} />, keys: 'Ctrl+K', onSelect: () => openLink() },
-        { label: 'Материал из библиотеки', icon: <Library size={16} />, onSelect: () => openLink(true) },
-        'sep',
-        {
-          label: 'Горизонтальная линия',
-          icon: <SeparatorHorizontal size={16} />,
-          onSelect: () => run(() => exec('insertHorizontalRule')),
-        },
-        { label: 'Дата', icon: <Calendar size={16} />, onSelect: insertDate },
-        { label: 'Чек-лист', icon: <ListChecks size={16} />, keys: 'Ctrl+Shift+9', onSelect: () => list('check') },
-      ],
-    },
-    {
-      label: 'Формат',
-      items: [
-        {
-          label: 'Текст',
-          icon: <Bold size={16} />,
-          sub: [
-            { label: 'Полужирный', icon: <Bold size={16} />, keys: 'Ctrl+B', onSelect: () => toggle('bold') },
-            { label: 'Курсив', icon: <Italic size={16} />, keys: 'Ctrl+I', onSelect: () => toggle('italic') },
-            {
-              label: 'Подчеркнутый',
-              icon: <Underline size={16} />,
-              keys: 'Ctrl+U',
-              onSelect: () => toggle('underline'),
-            },
-            {
-              label: 'Зачеркнутый',
-              icon: <Strikethrough size={16} />,
-              keys: 'Alt+Shift+5',
-              onSelect: () => toggle('strikeThrough'),
-            },
-            {
-              label: 'Надстрочный',
-              icon: <Superscript size={16} />,
-              keys: 'Ctrl+.',
-              onSelect: () => toggle('superscript'),
-            },
-            {
-              label: 'Подстрочный',
-              icon: <Subscript size={16} />,
-              keys: 'Ctrl+,',
-              onSelect: () => toggle('subscript'),
-            },
-            'sep',
-            { label: 'Увеличить шрифт', keys: 'Ctrl+Shift+.', onSelect: () => sizeTo(fmt.size + 1) },
-            { label: 'Уменьшить шрифт', keys: 'Ctrl+Shift+,', onSelect: () => sizeTo(fmt.size - 1) },
-          ],
-        },
-        {
-          label: 'Стили абзацев',
-          icon: <ListTree size={16} />,
-          sub: BLOCK_STYLES.map((s) => ({
-            label: s.label,
-            keys: s.keys,
-            checked: fmt.block === s.id,
-            onSelect: () => setStyle(s.id),
-          })),
-        },
-        {
-          label: 'Выравнивание и отступы',
-          icon: <AlignLeft size={16} />,
-          sub: [
-            {
-              label: 'По левому краю',
-              icon: <AlignLeft size={16} />,
-              keys: 'Ctrl+Shift+L',
-              onSelect: () => run(() => setAlign('left')),
-            },
-            {
-              label: 'По центру',
-              icon: <AlignCenter size={16} />,
-              keys: 'Ctrl+Shift+E',
-              onSelect: () => run(() => setAlign('center')),
-            },
-            {
-              label: 'По правому краю',
-              icon: <AlignRight size={16} />,
-              keys: 'Ctrl+Shift+R',
-              onSelect: () => run(() => setAlign('right')),
-            },
-            {
-              label: 'По ширине',
-              icon: <AlignJustify size={16} />,
-              keys: 'Ctrl+Shift+J',
-              onSelect: () => run(() => setAlign('justify')),
-            },
-            'sep',
-            {
-              label: 'Увеличить отступ',
-              icon: <IndentIncrease size={16} />,
-              keys: 'Tab',
-              onSelect: () => run((el) => indent(el, 1)),
-            },
-            {
-              label: 'Уменьшить отступ',
-              icon: <IndentDecrease size={16} />,
-              keys: 'Shift+Tab',
-              onSelect: () => run((el) => indent(el, -1)),
-            },
-          ],
-        },
-        {
-          label: 'Междустрочный интервал',
-          sub: LINE_SPACINGS.map((s) => ({
-            label: s.label,
-            checked: fmt.lineHeight === s.value,
-            onSelect: () => run((el) => setLineSpacing(el, s.value)),
-          })),
-        },
-        {
-          label: 'Маркеры и нумерация',
-          icon: <List size={16} />,
-          sub: [
-            {
-              label: 'Маркированный список',
-              icon: <List size={16} />,
-              keys: 'Ctrl+Shift+8',
-              onSelect: () => list('ul'),
-            },
-            {
-              label: 'Нумерованный список',
-              icon: <ListOrdered size={16} />,
-              keys: 'Ctrl+Shift+7',
-              onSelect: () => list('ol'),
-            },
-            { label: 'Чек-лист', icon: <ListChecks size={16} />, keys: 'Ctrl+Shift+9', onSelect: () => list('check') },
-          ],
-        },
-        'sep',
-        {
-          label: 'Очистить форматирование',
-          icon: <RemoveFormatting size={16} />,
-          keys: 'Ctrl+\\',
-          onSelect: clearFormat,
-        },
-      ],
-    },
-    {
-      label: 'Инструменты',
-      items: [{ label: 'Статистика', keys: 'Ctrl+Shift+C', onSelect: () => openStats() }],
-    },
-    {
-      label: 'Справка',
-      items: [
-        { label: 'Быстрые клавиши', icon: <Keyboard size={16} />, keys: 'Ctrl+/', onSelect: () => setDialog('keys') },
-      ],
-    },
-  ]
-
   const saving = unsaved || sync.saving
-  const saveLabel = sync.error ? 'Не удалось сохранить' : saving ? 'Сохранение…' : 'Все изменения сохранены'
-  const styleLabel = BLOCK_STYLES.find((s) => s.id === fmt.block)?.label ?? 'Обычный текст'
-  const alignIcon = { left: AlignLeft, center: AlignCenter, right: AlignRight, justify: AlignJustify }[fmt.align]
-  const AlignIcon = alignIcon
+  const saveLabel = sync.error ? 'Не удалось сохранить' : saving ? 'Сохранение…' : 'Сохранено'
+  const styleLabel = BLOCK_STYLES.find((s) => s.id === fmt.block)?.label ?? 'Текст'
+  const AlignIcon = { left: AlignLeft, center: AlignCenter, right: AlignRight, justify: AlignJustify }[fmt.align]
 
   return (
-    <div className={`gd ${compact ? 'is-compact' : ''} ${painting ? 'is-painting' : ''}`}>
-      <header className="gd-head">
-        {!compact && (
-          <div className="gd-titlebar">
-            <Link
-              className="gd-logo"
-              to={student ? `/students/${student.id}` : '/'}
-              title={student ? `К ученику: ${student.name}` : 'На обзор'}
-              onClick={flush}
+    <div className={`ld ${outline ? 'has-outline' : ''} ${details ? 'has-details' : ''}`}>
+      <div className="ld-head">
+        <nav className="ld-crumbs" aria-label="Навигация">
+          <Link to="/students">Ученики</Link>
+          <span aria-hidden="true">/</span>
+          {student ? <Link to={`/students/${student.id}`}>{student.name}</Link> : <span>Ученик удалён</span>}
+          <span aria-hidden="true">/</span>
+          <span>Урок {formatDate(meta.date)}</span>
+        </nav>
+        <div className="ld-titlerow">
+          <input
+            className="ld-title"
+            value={meta.title ?? ''}
+            placeholder={defaultTitle(meta)}
+            aria-label="Тема урока"
+            onChange={(e) => updateMeta({ title: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                editorRef.current?.focus()
+              }
+            }}
+          />
+          <div className="ld-actions">
+            <span
+              className={`ld-save ${sync.error ? 'is-error' : ''}`}
+              title={sync.error ?? saveLabel}
+              aria-live="polite"
             >
-              <FileText size={22} strokeWidth={1.75} aria-hidden="true" />
-            </Link>
-            <div className="gd-titlecol">
-              <div className="gd-titlerow">
-                <TitleInput
-                  value={meta.title ?? ''}
-                  placeholder={defaultTitle(lesson, student?.name)}
-                  onChange={(title) => updateMeta({ title })}
-                  onDone={() => editorRef.current?.focus()}
+              {sync.error ? (
+                <CloudAlert size={15} aria-hidden="true" />
+              ) : saving ? (
+                <CloudUpload size={15} aria-hidden="true" />
+              ) : (
+                <CloudCheck size={15} aria-hidden="true" />
+              )}
+              <span>{saveLabel}</span>
+            </span>
+            <button className={`btn ${details ? 'btn-on' : ''}`} onClick={() => setDetails(!details)}>
+              <NotebookPen size={15} aria-hidden="true" /> Детали урока
+            </button>
+            <DropButton
+              label="Ещё"
+              className="btn ld-more"
+              align="right"
+              button={<MoreHorizontal size={16} aria-hidden="true" />}
+            >
+              {(close) => (
+                <MenuList
+                  onDone={close}
+                  items={[
+                    { label: 'Копия для другого ученика', icon: <Copy size={15} />, onSelect: copyForStudent },
+                    {
+                      label: 'Скачать',
+                      icon: <Download size={15} />,
+                      sub: [
+                        { label: 'Документ Word (.doc)', onSelect: () => download('doc') },
+                        { label: 'Текст (.txt)', onSelect: () => download('txt') },
+                      ],
+                    },
+                    { label: 'Печать', icon: <Printer size={15} />, keys: 'Ctrl+P', onSelect: print },
+                    'sep',
+                    { label: 'Удалить урок', icon: <Trash2 size={15} />, danger: true, onSelect: deleteLesson },
+                  ]}
                 />
-                <span
-                  className={`gd-save ${sync.error ? 'is-error' : ''}`}
-                  title={sync.error ?? saveLabel}
-                  aria-live="polite"
-                >
-                  {sync.error ? (
-                    <CloudAlert size={18} aria-hidden="true" />
-                  ) : saving ? (
-                    <CloudUpload size={18} aria-hidden="true" />
-                  ) : (
-                    <CloudCheck size={18} aria-hidden="true" />
-                  )}
-                  <span className="gd-save-text">{saveLabel}</span>
-                </span>
-              </div>
-              <MenuBar menus={menus} />
-            </div>
-            <div className="gd-headright">
-              {student && (
-                <span className="gd-lessonmeta">
-                  {student.name} · {formatDate(meta.date)}
-                </span>
               )}
-              <button className={`gd-share ${details ? 'is-on' : ''}`} onClick={() => setDetails(!details)}>
-                <NotebookPen size={18} aria-hidden="true" />
-                <span>Детали урока</span>
-              </button>
-              {student && (
-                <Link
-                  className="gd-avatar"
-                  to={`/students/${student.id}`}
-                  title={`Карточка ученика: ${student.name}`}
-                  onClick={flush}
-                >
-                  {initials(student.name)}
-                </Link>
-              )}
-            </div>
+            </DropButton>
           </div>
-        )}
-
-        <div className="gd-toolbar" role="toolbar" aria-label="Форматирование" onMouseDown={keepFocus}>
-          <Tb label="Отменить" keys="Ctrl+Z" onClick={() => toggle('undo')}>
-            <Undo2 size={18} />
-          </Tb>
-          <Tb label="Повторить" keys="Ctrl+Y" onClick={() => toggle('redo')}>
-            <Redo2 size={18} />
-          </Tb>
-          <Tb label="Печать" keys="Ctrl+P" onClick={print}>
-            <Printer size={18} />
-          </Tb>
-          <Tb label="Копировать форматирование" on={painting} onClick={startPainter}>
-            <PaintRoller size={18} />
-          </Tb>
-          <DropButton label="Масштаб" className="gd-tb-wide" button={<Select text={`${prefs.zoom}%`} />}>
-            {(close) => (
-              <MenuList
-                items={ZOOMS.map((z) => ({
-                  label: `${z}%`,
-                  checked: prefs.zoom === z,
-                  onSelect: () => updatePrefs({ zoom: z }),
-                }))}
-                onDone={close}
-              />
-            )}
-          </DropButton>
-          <span className="gd-sep" />
-          <DropButton label="Стили" className="gd-tb-wide gd-tb-style" button={<Select text={styleLabel} />}>
-            {(close) => (
-              <div className="gd-menu gd-styles" role="menu">
-                {BLOCK_STYLES.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={fmt.block === s.id}
-                    className={fmt.block === s.id ? 'is-checked' : undefined}
-                    onClick={() => {
-                      close()
-                      setStyle(s.id)
-                    }}
-                  >
-                    <span className={`gd-style-sample gd-sample-${s.id}`}>{s.label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </DropButton>
-          <span className="gd-sep" />
-          <DropButton label="Шрифт" className="gd-tb-wide gd-tb-font" button={<Select text={fmt.font} />}>
-            {(close) => (
-              <div className="gd-menu" role="menu">
-                {FONTS.map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    className="gd-menu-plain"
-                    style={{ fontFamily: f }}
-                    onClick={() => {
-                      close()
-                      run(() => setFontName(f))
-                    }}
-                  >
-                    <span className="gd-menu-icon">{fmt.font === f && <CheckMark />}</span>
-                    {f}
-                  </button>
-                ))}
-              </div>
-            )}
-          </DropButton>
-          <span className="gd-sep" />
-          <Tb label="Уменьшить размер шрифта" keys="Ctrl+Shift+," onClick={() => sizeTo(fmt.size - 1)}>
-            <Minus size={16} />
-          </Tb>
-          <SizeInput size={fmt.size} onApply={sizeTo} />
-          <Tb label="Увеличить размер шрифта" keys="Ctrl+Shift+." onClick={() => sizeTo(fmt.size + 1)}>
-            <Plus size={16} />
-          </Tb>
-          <span className="gd-sep" />
-          <Tb label="Полужирный" keys="Ctrl+B" on={fmt.bold} onClick={() => toggle('bold')}>
-            <Bold size={18} />
-          </Tb>
-          <Tb label="Курсив" keys="Ctrl+I" on={fmt.italic} onClick={() => toggle('italic')}>
-            <Italic size={18} />
-          </Tb>
-          <Tb label="Подчеркнутый" keys="Ctrl+U" on={fmt.underline} onClick={() => toggle('underline')}>
-            <Underline size={18} />
-          </Tb>
-          <DropButton
-            label="Цвет текста"
-            button={
-              <span className="gd-colorbtn">
-                <Baseline size={18} />
-                <i style={{ background: fmt.color || '#000' }} />
-              </span>
-            }
-          >
-            {(close) => (
-              <Palette
-                value={fmt.color}
-                reset="По умолчанию"
-                onPick={(c) => {
-                  close()
-                  run(() => setColor(c ?? '#000000'))
-                }}
-              />
-            )}
-          </DropButton>
-          <DropButton
-            label="Цвет выделения"
-            button={
-              <span className="gd-colorbtn">
-                <Highlighter size={18} />
-                <i style={{ background: fmt.highlight || 'transparent' }} />
-              </span>
-            }
-          >
-            {(close) => (
-              <Palette
-                value={fmt.highlight}
-                reset="Нет"
-                onPick={(c) => {
-                  close()
-                  run(() => setHighlight(c))
-                }}
-              />
-            )}
-          </DropButton>
-          <span className="gd-sep" />
-          <Tb label="Вставить ссылку" keys="Ctrl+K" onClick={() => openLink()}>
-            <LinkIcon size={18} />
-          </Tb>
-          <Tb label="Материал из библиотеки" onClick={() => openLink(true)}>
-            <Library size={18} />
-          </Tb>
-          <span className="gd-sep" />
-          <DropButton
-            label="Выравнивание"
-            button={
-              <>
-                <AlignIcon size={18} />
-                <ChevronDown size={14} />
-              </>
-            }
-          >
-            {(close) => (
-              <div className="gd-iconrow">
-                {(
-                  [
-                    ['left', AlignLeft, 'По левому краю'],
-                    ['center', AlignCenter, 'По центру'],
-                    ['right', AlignRight, 'По правому краю'],
-                    ['justify', AlignJustify, 'По ширине'],
-                  ] as const
-                ).map(([a, Icon, label]) => (
-                  <Tb
-                    key={a}
-                    label={label}
-                    on={fmt.align === a}
-                    onClick={() => {
-                      close()
-                      run(() => setAlign(a))
-                    }}
-                  >
-                    <Icon size={18} />
-                  </Tb>
-                ))}
-              </div>
-            )}
-          </DropButton>
-          <DropButton label="Междустрочный интервал" button={<LineSpacingIcon />}>
-            {(close) => (
-              <MenuList
-                items={LINE_SPACINGS.map((s) => ({
-                  label: s.label,
-                  checked: fmt.lineHeight === s.value,
-                  onSelect: () => run((el) => setLineSpacing(el, s.value)),
-                }))}
-                onDone={close}
-              />
-            )}
-          </DropButton>
-          <Tb label="Чек-лист" keys="Ctrl+Shift+9" on={fmt.list === 'check'} onClick={() => list('check')}>
-            <ListChecks size={18} />
-          </Tb>
-          <Tb label="Маркированный список" keys="Ctrl+Shift+8" on={fmt.list === 'ul'} onClick={() => list('ul')}>
-            <List size={18} />
-          </Tb>
-          <Tb label="Нумерованный список" keys="Ctrl+Shift+7" on={fmt.list === 'ol'} onClick={() => list('ol')}>
-            <ListOrdered size={18} />
-          </Tb>
-          <Tb label="Уменьшить отступ" keys="Shift+Tab" onClick={() => run((el) => indent(el, -1))}>
-            <IndentDecrease size={18} />
-          </Tb>
-          <Tb label="Увеличить отступ" keys="Tab" onClick={() => run((el) => indent(el, 1))}>
-            <IndentIncrease size={18} />
-          </Tb>
-          <Tb label="Очистить форматирование" keys="Ctrl+\" onClick={clearFormat}>
-            <RemoveFormatting size={18} />
-          </Tb>
-          <span className="gd-toolbar-end">
-            <Tb
-              label={compact ? 'Показать меню' : 'Скрыть меню'}
-              keys="Ctrl+Shift+F"
-              onClick={() => setCompact(!compact)}
-            >
-              {compact ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
-            </Tb>
+        </div>
+        <div className="ld-meta">
+          <span>
+            {formatDate(meta.date)} · {meta.durationMin} мин
+          </span>
+          {meta.topics.map((t) => (
+            <span key={t} className="chip chip-on small">
+              {skillName(t)}
+            </span>
+          ))}
+          {meta.topics.length === 0 && (
+            <button className="ld-link" onClick={() => setDetails(true)}>
+              + темы урока
+            </button>
+          )}
+          <span className={`badge ${meta.paid ? 'badge-active' : 'badge-unpaid'}`}>
+            {meta.paid ? 'оплачен' : 'не оплачен'}
           </span>
         </div>
-      </header>
+      </div>
 
-      <div className="gd-body">
-        {prefs.outline && (
-          <aside className="gd-outline" aria-label="Структура документа">
-            <div className="gd-outline-head">
-              <span>Структура документа</span>
-              <button className="gd-tb" title="Скрыть" onClick={() => updatePrefs({ outline: false })}>
-                <X size={16} />
-              </button>
+      <div className="ld-toolbar" role="toolbar" aria-label="Форматирование" onMouseDown={keepFocus}>
+        <Tb label="Отменить" keys="Ctrl+Z" onClick={() => toggle('undo')}>
+          <Undo2 size={16} />
+        </Tb>
+        <Tb label="Повторить" keys="Ctrl+Y" onClick={() => toggle('redo')}>
+          <Redo2 size={16} />
+        </Tb>
+        <span className="ld-sep" />
+        <DropButton
+          label="Стиль абзаца"
+          className="ld-tb ld-tb-style"
+          button={
+            <>
+              <span>{styleLabel}</span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </>
+          }
+        >
+          {(close) => (
+            <div className="ld-menu ld-styles" role="menu">
+              {BLOCK_STYLES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={fmt.block === s.id}
+                  className={fmt.block === s.id ? 'is-checked' : undefined}
+                  onClick={() => {
+                    close()
+                    setStyle(s.id)
+                  }}
+                >
+                  <span className={`ld-sample-${s.id}`}>{s.label}</span>
+                  <span className="ld-menu-keys">{s.keys}</span>
+                </button>
+              ))}
             </div>
+          )}
+        </DropButton>
+        <span className="ld-sep" />
+        <Tb label="Жирный" keys="Ctrl+B" on={fmt.bold} onClick={() => toggle('bold')}>
+          <Bold size={16} />
+        </Tb>
+        <Tb label="Курсив" keys="Ctrl+I" on={fmt.italic} onClick={() => toggle('italic')}>
+          <Italic size={16} />
+        </Tb>
+        <Tb label="Подчёркнутый" keys="Ctrl+U" on={fmt.underline} onClick={() => toggle('underline')}>
+          <Underline size={16} />
+        </Tb>
+        <Tb label="Зачёркнутый" keys="Alt+Shift+5" on={fmt.strike} onClick={() => toggle('strikeThrough')}>
+          <Strikethrough size={16} />
+        </Tb>
+        <DropButton
+          label="Цвет текста"
+          button={
+            <span className="ld-colorbtn">
+              <Baseline size={16} />
+              <i style={{ background: fmt.color || INK }} />
+            </span>
+          }
+        >
+          {(close) => (
+            <Swatches
+              colors={TEXT_COLORS}
+              value={fmt.color}
+              reset="Обычный"
+              onPick={(c) => {
+                close()
+                run(() => setColor(c ?? INK))
+              }}
+            />
+          )}
+        </DropButton>
+        <DropButton
+          label="Выделение цветом"
+          button={
+            <span className="ld-colorbtn">
+              <Highlighter size={16} />
+              <i style={{ background: fmt.highlight || 'transparent' }} />
+            </span>
+          }
+        >
+          {(close) => (
+            <Swatches
+              colors={HIGHLIGHTS}
+              value={fmt.highlight}
+              reset="Без выделения"
+              fill
+              onPick={(c) => {
+                close()
+                run(() => setHighlight(c))
+              }}
+            />
+          )}
+        </DropButton>
+        <span className="ld-sep" />
+        <Tb label="Ссылка" keys="Ctrl+K" onClick={() => openLink()}>
+          <LinkIcon size={16} />
+        </Tb>
+        <Tb label="Сет или методичка из Материалов" onClick={() => openLink(true)}>
+          <Library size={16} />
+        </Tb>
+        <span className="ld-sep" />
+        <DropButton
+          label="Выравнивание"
+          button={
+            <>
+              <AlignIcon size={16} />
+              <ChevronDown size={12} aria-hidden="true" />
+            </>
+          }
+        >
+          {(close) => (
+            <div className="ld-iconrow">
+              {(
+                [
+                  ['left', AlignLeft, 'По левому краю'],
+                  ['center', AlignCenter, 'По центру'],
+                  ['right', AlignRight, 'По правому краю'],
+                  ['justify', AlignJustify, 'По ширине'],
+                ] as const
+              ).map(([a, Icon, label]) => (
+                <Tb
+                  key={a}
+                  label={label}
+                  on={fmt.align === a}
+                  onClick={() => {
+                    close()
+                    run(() => setAlign(a))
+                  }}
+                >
+                  <Icon size={16} />
+                </Tb>
+              ))}
+            </div>
+          )}
+        </DropButton>
+        <Tb label="Чек-лист" keys="Ctrl+Shift+9" on={fmt.list === 'check'} onClick={() => list('check')}>
+          <ListChecks size={16} />
+        </Tb>
+        <Tb label="Маркированный список" keys="Ctrl+Shift+8" on={fmt.list === 'ul'} onClick={() => list('ul')}>
+          <List size={16} />
+        </Tb>
+        <Tb label="Нумерованный список" keys="Ctrl+Shift+7" on={fmt.list === 'ol'} onClick={() => list('ol')}>
+          <ListOrdered size={16} />
+        </Tb>
+        <span className="ld-sep" />
+        <Tb label="Очистить форматирование" keys="Ctrl+\" onClick={clearFormat}>
+          <RemoveFormatting size={16} />
+        </Tb>
+        <span className="ld-toolbar-end">
+          <Tb label={outline ? 'Скрыть содержание' : 'Показать содержание'} on={outline} onClick={toggleOutline}>
+            <ListTree size={16} />
+          </Tb>
+        </span>
+      </div>
+
+      <div className="ld-body">
+        {outline && (
+          <aside className="ld-outline" aria-label="Содержание">
+            <div className="ld-side-head">Содержание</div>
             {headings.length === 0 ? (
-              <p className="gd-outline-empty">Заголовки, которые вы добавите в документ, появятся здесь.</p>
+              <p className="muted small">Заголовки из плана появятся здесь.</p>
             ) : (
               <ul>
                 {headings.map((h) => (
-                  <li key={h.index} style={{ paddingLeft: Math.max(0, h.level - 1) * 12 }}>
+                  <li key={h.index} style={{ paddingLeft: (h.level - 1) * 12 }}>
                     <button onClick={() => scrollToHeading(h.index)}>{h.text}</button>
                   </li>
                 ))}
@@ -1093,97 +745,53 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
             )}
           </aside>
         )}
-        {!prefs.outline && (
-          <button
-            className="gd-outline-open"
-            title="Структура документа"
-            aria-label="Показать структуру документа"
-            onClick={() => updatePrefs({ outline: true })}
-          >
-            <ListTree size={18} />
-          </button>
-        )}
 
-        <div className="gd-canvas" onScroll={() => bubble && refresh()}>
-          {prefs.ruler && <Ruler zoom={prefs.zoom} />}
-          <div className="gd-zoom" style={{ zoom: prefs.zoom / 100 }}>
-            <div className="gd-page">
-              <div
-                ref={editorRef}
-                className={`gd-doc ${empty ? 'is-empty' : ''}`}
-                contentEditable
-                suppressContentEditableWarning
-                spellCheck
-                lang="ru"
-                role="textbox"
-                aria-multiline="true"
-                aria-label="Документ урока"
-                data-placeholder="План урока: цель, разминка, теория, практика, ДЗ…"
-                onInput={onInput}
-                onKeyDown={onKeyDown}
-                onPaste={onPaste}
-                onMouseDown={onMouseDown}
-                onMouseUp={applyPainter}
-                onClick={onClick}
-                onBlur={flush}
-              />
-            </div>
-          </div>
+        <div className="ld-paper">
+          <div
+            ref={editorRef}
+            className={`ld-doc ${empty ? 'is-empty' : ''}`}
+            contentEditable
+            suppressContentEditableWarning
+            spellCheck
+            lang="ru"
+            role="textbox"
+            aria-multiline="true"
+            aria-label="План урока"
+            data-placeholder="План урока: цель, разминка, теория, практика, ДЗ…"
+            onInput={onInput}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+            onMouseDown={onMouseDown}
+            onClick={onClick}
+            onBlur={flush}
+          />
         </div>
 
-        {details && (
-          <LessonDetails
-            lesson={meta}
-            studentName={student?.name}
-            onChange={updateMeta}
-            onClose={() => setDetails(false)}
-          />
-        )}
+        {details && <LessonDetails lesson={meta} onChange={updateMeta} onClose={() => setDetails(false)} />}
       </div>
 
-      {bubble && dialog === null && (
-        <div className="gd-bubble" style={{ left: bubble.x, top: bubble.y }} onMouseDown={keepFocus}>
-          <a href={bubble.href} target="_blank" rel="noopener noreferrer" className="gd-bubble-link">
-            <ExternalLink size={15} aria-hidden="true" />
+      {bubble && !linkEdit && (
+        <div className="ld-bubble" style={{ left: bubble.x, top: bubble.y }} onMouseDown={keepFocus}>
+          <a href={bubble.href} target="_blank" rel="noopener noreferrer" className="ld-bubble-link">
+            <ExternalLink size={14} aria-hidden="true" />
             <span>{bubble.href}</span>
           </a>
           <Tb label="Изменить ссылку" onClick={() => openLink()}>
-            <Pencil size={16} />
+            <Pencil size={14} />
           </Tb>
-          <Tb label="Удалить ссылку" onClick={removeLink}>
-            <Unlink size={16} />
+          <Tb label="Убрать ссылку" onClick={removeLink}>
+            <Unlink size={14} />
           </Tb>
         </div>
       )}
 
-      {dialog === 'link' && (
-        <LinkDialog
-          initial={linkEdit}
-          materials={db.materials}
-          onApply={applyLink}
-          onClose={() => {
-            setDialog(null)
-            editorRef.current?.focus()
-            restoreRange(rangeRef.current)
-          }}
-        />
-      )}
-      {dialog === 'stats' && (
-        <Modal title="Статистика" onClose={() => setDialog(null)}>
-          <Stats html={statsHtml} />
-        </Modal>
-      )}
-      {dialog === 'keys' && (
-        <Modal title="Быстрые клавиши" onClose={() => setDialog(null)} wide>
-          <Shortcuts />
-        </Modal>
-      )}
+      {linkEdit && <LinkDialog initial={linkEdit} materials={db.materials} onApply={applyLink} onClose={closeLink} />}
     </div>
   )
 }
 
-function defaultTitle(lesson: Lesson, name?: string): string {
-  return `Урок ${formatDate(lesson.date)}${name ? ` — ${name}` : ''}`
+function defaultTitle(lesson: Lesson): string {
+  return `Урок ${formatDate(lesson.date)}`
 }
 
 function caretAtStart(el: HTMLElement): Range {
@@ -1208,174 +816,34 @@ function textToParagraphs(text: string): string {
 
 // --- Мелкие части интерфейса ---
 
-function Select({ text }: { text: string }) {
+function Swatches(props: {
+  colors: { value: string; label: string }[]
+  value: string
+  reset: string
+  fill?: boolean
+  onPick: (c: string | null) => void
+}) {
   return (
-    <>
-      <span className="gd-select-text">{text}</span>
-      <ChevronDown size={14} aria-hidden="true" />
-    </>
-  )
-}
-
-function CheckMark() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.2" />
-    </svg>
-  )
-}
-
-function LineSpacingIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-    >
-      <path d="M10 6h11M10 12h11M10 18h11M5 4v16M2.5 6.5 5 4l2.5 2.5M2.5 17.5 5 20l2.5-2.5" />
-    </svg>
-  )
-}
-
-function TitleInput(props: { value: string; placeholder: string; onChange: (v: string) => void; onDone: () => void }) {
-  const [width, setWidth] = useState(0)
-  const measure = useRef<HTMLSpanElement>(null)
-  const text = props.value || props.placeholder
-  useLayoutEffect(() => {
-    setWidth(measure.current?.offsetWidth ?? 0)
-  }, [text])
-  return (
-    <span className="gd-title-wrap">
-      <span ref={measure} className="gd-title gd-title-measure" aria-hidden="true">
-        {text}
-      </span>
-      <input
-        className="gd-title"
-        style={{ width: Math.max(60, width + 18) }}
-        value={props.value}
-        placeholder={props.placeholder}
-        aria-label="Название документа"
-        onChange={(e) => props.onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === 'Escape') {
-            e.preventDefault()
-            props.onDone()
-          }
-        }}
-        onFocus={(e) => e.target.select()}
-      />
-    </span>
-  )
-}
-
-function SizeInput({ size, onApply }: { size: number; onApply: (pt: number) => void }) {
-  // Пока поле не редактируют, в нём размер под курсором; null — не редактируют.
-  const [text, setText] = useState<string | null>(null)
-  const ref = useRef<HTMLDivElement>(null)
-  const open = text !== null
-  const close = useCallback(() => setText(null), [])
-  useDismiss(ref, open, close)
-
-  const apply = (pt: number) => {
-    close()
-    if (Number.isFinite(pt) && pt > 0) onApply(pt)
-  }
-
-  return (
-    <div className="gd-drop" ref={ref}>
-      <input
-        className="gd-size"
-        value={text ?? String(size)}
-        inputMode="decimal"
-        aria-label="Размер шрифта"
-        title="Размер шрифта"
-        onChange={(e) => setText(e.target.value.replace(/[^\d.,]/g, ''))}
-        onFocus={(e) => {
-          setText(String(size))
-          e.target.select()
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            apply(Number((text ?? '').replace(',', '.')))
-          }
-          if (e.key === 'Escape') close()
-        }}
-      />
-      {open && (
-        <div className="gd-pop gd-sizes" onMouseDown={keepFocus}>
-          {FONT_SIZES.map((s) => (
-            <button key={s} type="button" className={s === size ? 'is-checked' : undefined} onClick={() => apply(s)}>
-              {s}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function Palette({ value, reset, onPick }: { value: string; reset: string; onPick: (c: string | null) => void }) {
-  return (
-    <div className="gd-palette">
-      <button type="button" className="gd-palette-reset" onClick={() => onPick(null)}>
-        <span className="gd-swatch gd-swatch-none" aria-hidden="true" />
-        {reset}
+    <div className="ld-swatches">
+      <button type="button" className="ld-swatch-reset" onClick={() => props.onPick(null)}>
+        <span className="ld-swatch is-none" aria-hidden="true" />
+        {props.reset}
       </button>
-      {PALETTE.map((row, i) => (
-        <div key={i} className={`gd-palette-row ${i === 1 ? 'is-gap' : ''}`}>
-          {row.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={`gd-swatch ${value === c ? 'is-on' : ''}`}
-              style={{ background: c }}
-              title={c}
-              aria-label={c}
-              onClick={() => onPick(c)}
-            />
-          ))}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/** Линейка над страницей: деления через 0,25 см, цифры — сантиметры от поля. */
-function Ruler({ zoom }: { zoom: number }) {
-  const cm = 37.795
-  const width = 794
-  const margin = 96
-  const ticks: ReactNode[] = []
-  for (let k = -Math.floor(margin / (cm / 4)); margin + (k * cm) / 4 <= width; k++) {
-    const x = margin + (k * cm) / 4
-    if (x < 0) continue
-    const major = k % 4 === 0
-    const half = k % 2 === 0
-    ticks.push(
-      major && k !== 0 ? (
-        <text key={k} x={x} y={13} textAnchor="middle">
-          {Math.abs(k / 4)}
-        </text>
-      ) : (
-        <line key={k} x1={x} x2={x} y1={half ? 7 : 9} y2={half ? 14 : 12} />
-      ),
-    )
-  }
-  return (
-    <div className="gd-ruler" style={{ width: (width * zoom) / 100 }} aria-hidden="true">
-      <svg viewBox={`0 0 ${width} 20`} width={(width * zoom) / 100} height={20} preserveAspectRatio="none">
-        <rect x={0} y={2} width={margin} height={16} className="gd-ruler-margin" />
-        <rect x={width - margin} y={2} width={margin} height={16} className="gd-ruler-margin" />
-        {ticks}
-        <path d={`M${margin - 5} 0h10l-5 6z`} className="gd-ruler-mark" />
-        <rect x={margin - 5} y={0} width={10} height={2.5} className="gd-ruler-mark" />
-        <path d={`M${width - margin - 5} 0h10l-5 6z`} className="gd-ruler-mark" />
-      </svg>
+      <div className="ld-swatch-row">
+        {props.colors.map((c) => (
+          <button
+            key={c.value}
+            type="button"
+            className={`ld-swatch ${props.value === c.value ? 'is-on' : ''}`}
+            style={props.fill ? { background: c.value } : { color: c.value }}
+            title={c.label}
+            aria-label={c.label}
+            onClick={() => props.onPick(c.value)}
+          >
+            {!props.fill && 'A'}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -1387,7 +855,7 @@ function linkFor(m: Material): string | null {
 }
 
 function LinkDialog(props: {
-  initial: { href: string; text: string; existing: boolean; library: boolean }
+  initial: LinkEdit
   materials: Material[]
   onApply: (href: string, text: string) => void
   onClose: () => void
@@ -1411,21 +879,28 @@ function LinkDialog(props: {
   const valid = !!normalizeUrl(href)
 
   return (
-    <div className="gd-modal-back">
-      <div className="gd-linkbox" ref={ref} role="dialog" aria-label="Ссылка">
+    <div className="ld-modal-back">
+      <div className="ld-modal" ref={ref} role="dialog" aria-label="Ссылка">
+        <h2>{initial.library ? 'Ссылка на материал' : initial.existing ? 'Изменить ссылку' : 'Ссылка'}</h2>
         {askText && (
-          <label className="gd-field">
+          <label className="field">
             <span>Текст</span>
-            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Текст ссылки" />
+            <input
+              className="input"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Текст ссылки"
+            />
           </label>
         )}
-        <label className="gd-field">
-          <span>Ссылка</span>
+        <label className="field">
+          <span>{initial.library ? 'Сет или методичка' : 'Адрес или название материала'}</span>
           <input
+            className="input"
             autoFocus
             value={href}
             onChange={(e) => setHref(e.target.value)}
-            placeholder={initial.library ? 'Название сета или методички' : 'Вставьте ссылку или найдите материал'}
+            placeholder={initial.library ? 'Начните вводить название' : 'https://… или название сета'}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
@@ -1436,149 +911,60 @@ function LinkDialog(props: {
           />
         </label>
         {found.length > 0 && (
-          <div className="gd-found">
-            <div className="gd-found-head">Материалы</div>
+          <div className="ld-found">
             {found.map((m) => (
               <button key={m.id} type="button" onClick={() => props.onApply(linkFor(m) ?? '', text || m.title)}>
-                <Library size={15} aria-hidden="true" />
+                {m.kind === 'guide' ? (
+                  <FileText size={15} aria-hidden="true" />
+                ) : (
+                  <Library size={15} aria-hidden="true" />
+                )}
                 <span>{m.title}</span>
               </button>
             ))}
           </div>
         )}
-        <div className="gd-linkbox-foot">
-          <button type="button" className="gd-btn-text" onClick={props.onClose}>
+        {initial.library && found.length === 0 && <p className="muted small">Ничего не нашлось.</p>}
+        <div className="row ld-modal-foot">
+          <button type="button" className="btn" onClick={props.onClose}>
             Отмена
           </button>
-          <button type="button" className="gd-btn" disabled={!valid} onClick={() => props.onApply(href, text)}>
-            Применить
+          <button type="button" className="btn btn-primary" disabled={!valid} onClick={() => props.onApply(href, text)}>
+            Вставить
           </button>
         </div>
       </div>
     </div>
-  )
-}
-
-function Modal(props: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useDismiss(ref, true, props.onClose)
-  return (
-    <div className="gd-modal-back">
-      <div className={`gd-modal ${props.wide ? 'is-wide' : ''}`} ref={ref} role="dialog" aria-label={props.title}>
-        <div className="gd-modal-head">
-          <h2>{props.title}</h2>
-          <button className="gd-tb" onClick={props.onClose} aria-label="Закрыть">
-            <X size={18} />
-          </button>
-        </div>
-        {props.children}
-        <div className="gd-linkbox-foot">
-          <button type="button" className="gd-btn" onClick={props.onClose}>
-            ОК
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function Stats({ html }: { html: string }) {
-  const s = docStats(html)
-  return (
-    <table className="gd-stats">
-      <tbody>
-        <tr>
-          <td>Слова</td>
-          <td>{s.words}</td>
-        </tr>
-        <tr>
-          <td>Символы</td>
-          <td>{s.chars}</td>
-        </tr>
-        <tr>
-          <td>Символы без пробелов</td>
-          <td>{s.charsNoSpaces}</td>
-        </tr>
-      </tbody>
-    </table>
-  )
-}
-
-const SHORTCUTS: [string, string][] = [
-  ['Полужирный', 'Ctrl+B'],
-  ['Курсив', 'Ctrl+I'],
-  ['Подчеркнутый', 'Ctrl+U'],
-  ['Зачеркнутый', 'Alt+Shift+5'],
-  ['Надстрочный / подстрочный', 'Ctrl+. / Ctrl+,'],
-  ['Размер шрифта больше / меньше', 'Ctrl+Shift+. / ,'],
-  ['Обычный текст', 'Ctrl+Alt+0'],
-  ['Заголовок 1–3', 'Ctrl+Alt+1…3'],
-  ['Нумерованный список', 'Ctrl+Shift+7'],
-  ['Маркированный список', 'Ctrl+Shift+8'],
-  ['Чек-лист', 'Ctrl+Shift+9'],
-  ['Выравнивание: лево / центр / право / ширина', 'Ctrl+Shift+L / E / R / J'],
-  ['Отступ больше / меньше', 'Tab / Shift+Tab'],
-  ['Ссылка', 'Ctrl+K'],
-  ['Очистить форматирование', 'Ctrl+\\'],
-  ['Отменить / повторить', 'Ctrl+Z / Ctrl+Y'],
-  ['Печать', 'Ctrl+P'],
-  ['Скрыть меню', 'Ctrl+Shift+F'],
-  ['Статистика', 'Ctrl+Shift+C'],
-  ['Открыть ссылку', 'Ctrl+клик'],
-]
-
-function Shortcuts() {
-  return (
-    <table className="gd-stats gd-keys">
-      <tbody>
-        {SHORTCUTS.map(([a, k]) => (
-          <tr key={a}>
-            <td>{a}</td>
-            <td>
-              <kbd>{k}</kbd>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
   )
 }
 
 /** Боковая панель «Детали урока» — те же поля, что в журнале. */
-function LessonDetails(props: {
-  lesson: Lesson
-  studentName?: string
-  onChange: (patch: Partial<Lesson>) => void
-  onClose: () => void
-}) {
+function LessonDetails(props: { lesson: Lesson; onChange: (patch: Partial<Lesson>) => void; onClose: () => void }) {
   const { lesson, onChange } = props
   const toggleTopic = (id: string) =>
     onChange({ topics: lesson.topics.includes(id) ? lesson.topics.filter((t) => t !== id) : [...lesson.topics, id] })
   return (
-    <aside className="gd-details" aria-label="Детали урока">
-      <div className="gd-outline-head">
+    <aside className="ld-details card" aria-label="Детали урока">
+      <div className="ld-side-head">
         <span>Детали урока</span>
-        <button className="gd-tb" title="Закрыть" onClick={props.onClose}>
-          <X size={16} />
+        <button className="icon-btn" title="Закрыть" aria-label="Закрыть" onClick={props.onClose}>
+          <X size={15} />
         </button>
       </div>
-      {props.studentName && (
-        <p className="gd-details-student">
-          <Link to={`/students/${lesson.studentId}`}>{props.studentName}</Link>
-        </p>
-      )}
-      <div className="gd-details-row">
-        <label className="gd-field">
+      <div className="field-row">
+        <label className="field">
           <span>Дата</span>
           <input
+            className="input"
             type="date"
             value={lesson.date}
             onChange={(e) => e.target.value && onChange({ date: e.target.value })}
           />
         </label>
-        <label className="gd-field">
+        <label className="field ld-minutes">
           <span>Минут</span>
           <input
+            className="input"
             type="number"
             min={0}
             step={15}
@@ -1587,18 +973,18 @@ function LessonDetails(props: {
           />
         </label>
       </div>
-      <label className="gd-check">
+      <label className="field checkbox">
         <input type="checkbox" checked={lesson.paid} onChange={(e) => onChange({ paid: e.target.checked })} />
         <span>Оплачен</span>
       </label>
-      <div className="gd-field">
+      <div className="field">
         <span>Темы</span>
-        <div className="gd-chips">
+        <div className="chips">
           {SKILLS.map((s) => (
             <button
               key={s.id}
               type="button"
-              className={lesson.topics.includes(s.id) ? 'is-on' : undefined}
+              className={`chip small ${lesson.topics.includes(s.id) ? 'chip-on' : ''}`}
               aria-pressed={lesson.topics.includes(s.id)}
               onClick={() => toggleTopic(s.id)}
             >
@@ -1607,15 +993,25 @@ function LessonDetails(props: {
           ))}
         </div>
       </div>
-      <label className="gd-field">
+      <label className="field">
         <span>Домашнее задание</span>
-        <textarea rows={2} value={lesson.homework} onChange={(e) => onChange({ homework: e.target.value })} />
+        <textarea
+          className="input"
+          rows={2}
+          value={lesson.homework}
+          onChange={(e) => onChange({ homework: e.target.value })}
+        />
       </label>
-      <label className="gd-field">
+      <label className="field">
         <span>Заметки по уроку</span>
-        <textarea rows={3} value={lesson.notes} onChange={(e) => onChange({ notes: e.target.value })} />
+        <textarea
+          className="input"
+          rows={3}
+          value={lesson.notes}
+          onChange={(e) => onChange({ notes: e.target.value })}
+        />
       </label>
-      <p className="gd-details-hint">Сохраняется само. Ученик документ не видит.</p>
+      <p className="muted small">Сохраняется само. Ученик план не видит.</p>
     </aside>
   )
 }
