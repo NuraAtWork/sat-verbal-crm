@@ -5,51 +5,33 @@ import DOMPurify from 'dompurify'
  * execCommand устарел, но во всех браузерах работает и даёт родную историю отмены (Ctrl+Z).
  */
 
-/** Стили абзаца, как в меню Google Docs. */
+/** Стили абзаца. Название документа — заголовок страницы, поэтому в тексте три уровня заголовков. */
 export const BLOCK_STYLES = [
-  { id: 'p', label: 'Обычный текст', tag: 'p', cls: '', keys: 'Ctrl+Alt+0' },
-  { id: 'title', label: 'Название', tag: 'h1', cls: 'ds-title', keys: '' },
-  { id: 'subtitle', label: 'Подзаголовок', tag: 'p', cls: 'ds-subtitle', keys: '' },
-  { id: 'h1', label: 'Заголовок 1', tag: 'h1', cls: '', keys: 'Ctrl+Alt+1' },
-  { id: 'h2', label: 'Заголовок 2', tag: 'h2', cls: '', keys: 'Ctrl+Alt+2' },
-  { id: 'h3', label: 'Заголовок 3', tag: 'h3', cls: '', keys: 'Ctrl+Alt+3' },
+  { id: 'p', label: 'Текст', tag: 'p', keys: 'Ctrl+Alt+0' },
+  { id: 'h1', label: 'Заголовок 1', tag: 'h1', keys: 'Ctrl+Alt+1' },
+  { id: 'h2', label: 'Заголовок 2', tag: 'h2', keys: 'Ctrl+Alt+2' },
+  { id: 'h3', label: 'Заголовок 3', tag: 'h3', keys: 'Ctrl+Alt+3' },
 ] as const
 
 export type BlockStyleId = (typeof BLOCK_STYLES)[number]['id']
 
-export const FONTS = [
-  'Arial',
-  'Inter',
-  'Roboto',
-  'Georgia',
-  'Times New Roman',
-  'Verdana',
-  'Trebuchet MS',
-  'Comic Sans MS',
-  'Courier New',
+/** Цвета текста и выделения — немного, в тонах CRM; бумага всегда светлая, поэтому они читаются и в тёмной теме. */
+export const TEXT_COLORS = [
+  { value: '#6e7180', label: 'Серый' },
+  { value: '#d93f3f', label: 'Красный' },
+  { value: '#b26a00', label: 'Оранжевый' },
+  { value: '#1f8a5b', label: 'Зелёный' },
+  { value: '#2f6fd6', label: 'Синий' },
+  { value: '#5b5bd6', label: 'Индиго' },
+  { value: '#7c4dde', label: 'Фиолетовый' },
 ]
-
-export const DEFAULT_FONT = 'Arial'
-export const DEFAULT_SIZE = 11
-export const FONT_SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 30, 36, 48, 60, 72, 96]
-export const LINE_SPACINGS = [
-  { value: '1', label: 'Одинарный' },
-  { value: '1.15', label: '1,15' },
-  { value: '1.5', label: '1,5' },
-  { value: '2', label: 'Двойной' },
-]
-export const ZOOMS = [50, 75, 90, 100, 125, 150, 200]
-
-/** Палитра Google Docs: серые, яркие и шесть оттенков от светлого к тёмному. */
-export const PALETTE = [
-  ['#000000', '#434343', '#666666', '#999999', '#b7b7b7', '#cccccc', '#d9d9d9', '#efefef', '#f3f3f3', '#ffffff'],
-  ['#980000', '#ff0000', '#ff9900', '#ffff00', '#00ff00', '#00ffff', '#4a86e8', '#0000ff', '#9900ff', '#ff00ff'],
-  ['#e6b8af', '#f4cccc', '#fce5cd', '#fff2cc', '#d9ead3', '#d0e0e3', '#c9daf8', '#cfe2f3', '#d9d2e9', '#ead1dc'],
-  ['#dd7e6b', '#ea9999', '#f9cb9c', '#ffe599', '#b6d7a8', '#a2c4c9', '#a4c2f4', '#9fc5e8', '#b4a7d6', '#d5a6bd'],
-  ['#cc4125', '#e06666', '#f6b26b', '#ffd966', '#93c47d', '#76a5af', '#6d9eeb', '#6fa8dc', '#8e7cc3', '#c27ba0'],
-  ['#a61c00', '#cc0000', '#e69138', '#f1c232', '#6aa84f', '#45818e', '#3c78d8', '#3d85c6', '#674ea7', '#a64d79'],
-  ['#85200c', '#990000', '#b45f06', '#bf9000', '#38761d', '#134f5c', '#1155cc', '#0b5394', '#351c75', '#741b47'],
-  ['#5b0f00', '#660000', '#783f04', '#7f6000', '#274e13', '#0c343d', '#1c4587', '#073763', '#20124d', '#4c1130'],
+export const HIGHLIGHTS = [
+  { value: '#fff3a8', label: 'Жёлтый' },
+  { value: '#d7f3e3', label: 'Зелёный' },
+  { value: '#dbe8ff', label: 'Синий' },
+  { value: '#eeeefd', label: 'Индиго' },
+  { value: '#fde2e2', label: 'Красный' },
+  { value: '#ffe6cc', label: 'Оранжевый' },
 ]
 
 const BLOCK_SEL = 'p, h1, h2, h3, h4, li, blockquote, div'
@@ -106,7 +88,6 @@ export function setBlockStyle(root: HTMLElement, id: BlockStyleId) {
   for (const el of selectedBlocks(root)) {
     if (el.tagName === 'LI') continue
     el.classList.remove('ds-title', 'ds-subtitle')
-    if (style.cls) el.classList.add(style.cls)
     if (!el.className) el.removeAttribute('class')
   }
 }
@@ -114,16 +95,10 @@ export function setBlockStyle(root: HTMLElement, id: BlockStyleId) {
 export function blockStyleOf(el: HTMLElement | null): BlockStyleId {
   const block = el?.closest('h1, h2, h3, h4, p')
   if (!block) return 'p'
-  if (block.classList.contains('ds-title')) return 'title'
-  if (block.classList.contains('ds-subtitle')) return 'subtitle'
   const tag = block.tagName.toLowerCase()
   if (tag === 'h1' || tag === 'h2' || tag === 'h3') return tag
   if (tag === 'h4') return 'h3'
   return 'p'
-}
-
-export function setFontName(font: string) {
-  execCss('fontName', font)
 }
 
 export function setColor(color: string) {
@@ -134,49 +109,9 @@ export function setHighlight(color: string | null) {
   execCss('hiliteColor', color ?? 'transparent')
 }
 
-/**
- * Размер шрифта в пунктах. execCommand знает только размеры 1–7, поэтому ставим «7» и
- * заменяем получившиеся <font size="7"> на span с нужным размером.
- */
-export function setFontSize(root: HTMLElement, pt: number) {
-  exec('styleWithCSS', 'false')
-  exec('fontSize', '7')
-  const fonts = Array.from(root.querySelectorAll('font[size="7"]'))
-  let last: HTMLSpanElement | null = null
-  const first: HTMLSpanElement[] = []
-  for (const font of fonts) {
-    const span = document.createElement('span')
-    span.style.fontSize = `${pt}pt`
-    for (const a of ['face', 'color']) {
-      const v = font.getAttribute(a)
-      if (v && a === 'face') span.style.fontFamily = v
-      if (v && a === 'color') span.style.color = v
-    }
-    while (font.firstChild) span.appendChild(font.firstChild)
-    span.querySelectorAll<HTMLElement>('[style]').forEach((el) => {
-      el.style.removeProperty('font-size')
-      if (!el.getAttribute('style')) el.removeAttribute('style')
-    })
-    font.replaceWith(span)
-    if (!first.length) first.push(span)
-    last = span
-  }
-  // Возвращаем выделение на изменённый текст, чтобы можно было жать «+» дальше.
-  if (first[0] && last) {
-    const r = document.createRange()
-    r.setStart(first[0], 0)
-    r.setEnd(last, last.childNodes.length)
-    restoreRange(r)
-  }
-}
-
 export function setAlign(align: 'left' | 'center' | 'right' | 'justify') {
   const cmd = { left: 'justifyLeft', center: 'justifyCenter', right: 'justifyRight', justify: 'justifyFull' }[align]
   exec(cmd)
-}
-
-export function setLineSpacing(root: HTMLElement, value: string) {
-  for (const el of selectedBlocks(root)) el.style.lineHeight = value
 }
 
 /** Отступ абзаца шагами по 1,27 см (как Tab в Google Docs); в списке — вложенность. */
@@ -265,14 +200,9 @@ export interface FormatState {
   italic: boolean
   underline: boolean
   strike: boolean
-  sup: boolean
-  sub: boolean
   block: BlockStyleId
-  font: string
-  size: number
   align: 'left' | 'center' | 'right' | 'justify'
   list: ListKind | null
-  lineHeight: string
   /** Цвет текста и выделения под курсором (#rrggbb; выделения нет — '') */
   color: string
   highlight: string
@@ -283,15 +213,10 @@ export const EMPTY_FORMAT: FormatState = {
   italic: false,
   underline: false,
   strike: false,
-  sup: false,
-  sub: false,
   block: 'p',
-  font: DEFAULT_FONT,
-  size: DEFAULT_SIZE,
   align: 'left',
   list: null,
-  lineHeight: '1.15',
-  color: '#000000',
+  color: '',
   highlight: '',
 }
 
@@ -312,25 +237,17 @@ export function readFormat(root: HTMLElement): FormatState {
   const cs = getComputedStyle(el)
   const block = el.closest(BLOCK_SEL) as HTMLElement | null
   const bcs = block ? getComputedStyle(block) : cs
-  const family = cs.fontFamily.split(',')[0].replace(/["']/g, '').trim()
-  const font = FONTS.find((f) => f.toLowerCase() === family.toLowerCase()) ?? family
   const align =
     bcs.textAlign === 'center' || bcs.textAlign === 'right' || bcs.textAlign === 'justify' ? bcs.textAlign : 'left'
-  const lh = block?.style.lineHeight || '1.15'
   return {
     bold: state('bold'),
     italic: state('italic'),
     underline: state('underline'),
     strike: state('strikeThrough'),
-    sup: state('superscript'),
-    sub: state('subscript'),
     block: blockStyleOf(el),
-    font,
-    size: Math.round((parseFloat(cs.fontSize) || 14.67) * 0.75 * 2) / 2,
     align,
     list: listOf(el),
-    lineHeight: lh,
-    color: toHex(cs.color) || '#000000',
+    color: colorOf(el, root),
     highlight: highlightOf(el, root),
   }
 }
@@ -339,6 +256,14 @@ function toHex(css: string): string {
   const m = css.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?/)
   if (!m || (m[4] !== undefined && Number(m[4]) === 0)) return ''
   return '#' + [m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('')
+}
+
+/** Цвет, заданный в самом тексте (а не цвет абзаца по умолчанию). */
+function colorOf(el: HTMLElement, root: HTMLElement): string {
+  for (let cur: HTMLElement | null = el; cur && cur !== root; cur = cur.parentElement) {
+    if (cur.style.color) return toHex(getComputedStyle(cur).color)
+  }
+  return ''
 }
 
 function highlightOf(el: HTMLElement, root: HTMLElement): string {
@@ -358,10 +283,7 @@ const STYLE_KEEP = new Set([
   'text-decoration-line',
   'color',
   'background-color',
-  'font-size',
-  'font-family',
   'text-align',
-  'line-height',
   'margin-left',
 ])
 const CLASS_KEEP = new Set(['ds-title', 'ds-subtitle', 'checklist', 'checked'])
@@ -483,13 +405,6 @@ export function docText(html: string): string {
     .trim()
 }
 
-/** Сколько слов и знаков — «Инструменты → Статистика». */
-export function docStats(html: string) {
-  const text = docText(html).replace(/^\[x\] |^• /gm, '')
-  const words = text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length
-  return { words, chars: text.replace(/\n/g, '').length, charsNoSpaces: text.replace(/\s/g, '').length }
-}
-
 export function downloadFile(name: string, mime: string, content: string) {
   const blob = new Blob([content], { type: mime })
   const url = URL.createObjectURL(blob)
@@ -505,12 +420,11 @@ export function standaloneHtml(title: string, body: string): string {
   return `<!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><title>${escapeText(title)}</title>
 <style>
-body{font:11pt/1.15 Arial,sans-serif;color:#000;max-width:16.5cm;margin:2.5cm auto;padding:0 1cm}
-p{margin:0}h1,h2,h3{font-weight:400;margin:0}
-h1{font-size:20pt;margin:20pt 0 6pt}h2{font-size:16pt;margin:18pt 0 6pt}h3{font-size:14pt;color:#434343;margin:16pt 0 4pt}
-h1.ds-title{font-size:26pt;margin:0 0 3pt}p.ds-subtitle{font-size:15pt;color:#666;margin:0 0 16pt}
+body{font:11pt/1.55 Inter,Arial,sans-serif;color:#111318;max-width:16.5cm;margin:2.5cm auto;padding:0 1cm}
+p{margin:0 0 6pt}h1,h2,h3{font-weight:600;margin:0}
+h1{font-size:17pt;margin:18pt 0 6pt}h2{font-size:14pt;margin:14pt 0 4pt}h3{font-size:12pt;color:#3c3f4a;margin:12pt 0 4pt}
 ul,ol{margin:0;padding-left:1.5em}ul.checklist{list-style:none;padding-left:.4em}
 ul.checklist li::before{content:'☐ '}ul.checklist li.checked::before{content:'☑ '}ul.checklist li.checked{text-decoration:line-through;color:#666}
-a{color:#1155cc}hr{border:0;border-top:1px solid #aaa;margin:8pt 0}
+a{color:#4646b8}hr{border:0;border-top:1px solid #aaa;margin:8pt 0}
 </style></head><body>${cleanDocHtml(body)}</body></html>`
 }
