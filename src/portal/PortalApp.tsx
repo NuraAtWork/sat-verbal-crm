@@ -41,7 +41,7 @@ const STRONG_FROM = 0.85
 const SECTIONS = [
   { id: 'home', label: 'Главная', icon: HomeIcon },
   { id: 'homework', label: 'Домашние задания', icon: ClipboardList },
-  { id: 'tests', label: 'Разбор тестов', icon: FileCheck2 },
+  { id: 'tests', label: 'Пробные тесты', icon: FileCheck2 },
   { id: 'analytics', label: 'Аналитика', icon: BarChart3 },
   { id: 'lessons', label: 'Уроки', icon: CalendarDays },
   { id: 'exam', label: 'Путь к экзамену', icon: Target },
@@ -187,9 +187,7 @@ function Cabinet({ home, token, demo }: { home: PortalHome; token: string; demo:
       .filter((a) => !a.submitted_at)
       // сначала с ближайшим сроком, без срока — в конце
       .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999')),
-    done: home.assignments
-      .filter((a) => a.submitted_at)
-      .sort((a, b) => (b.submitted_at ?? '').localeCompare(a.submitted_at ?? '')),
+    done: home.assignments.filter((a) => a.submitted_at).sort((a, b) => (b.submitted_at ?? '').localeCompare(a.submitted_at ?? '')),
     vocabDone: Boolean(vocab && vocab.due === 0 && vocab.reviews_today > 0),
     grammarDone: Boolean(grammar && grammar.due === 0 && grammar.reviews_today > 0),
     latest: home.scores.length ? home.scores[home.scores.length - 1].score : home.baseline_score,
@@ -241,6 +239,7 @@ function Cabinet({ home, token, demo }: { home: PortalHome; token: string; demo:
         {section === 'vocab' && <VocabSection v={view} />}
         {section === 'grammar' && <GrammarSection v={view} />}
       </main>
+      <Toast />
     </div>
   )
 }
@@ -269,14 +268,29 @@ function Card({ title, note, children }: { title?: string; note?: ReactNode; chi
   )
 }
 
-/** «Затычка»: блок, которого пока нет, — чтобы было видно, что здесь появится. */
-function Soon({ title, children }: { title: string; children: ReactNode }) {
+/**
+ * Что появится в кабинете позже. Раньше это были отдельные пунктирные карточки в каждом разделе — ученику они
+ * мешали. Делая функцию, убрать её из списка и добавить настоящий блок в нужный раздел.
+ */
+const SOON = [
+  'работа над ошибками',
+  'разбор теста по типам ошибок',
+  'комментарий преподавателя к тесту',
+  'следующий урок и материалы урока',
+  'план до экзамена по неделям',
+  'динамика точности по навыкам',
+  'список «Мои слова»',
+]
+
+function SoonCard() {
   return (
     <section className="pt-card pt-soon">
-      <h2>
-        {title} <span className="pt-soon-tag">скоро</span>
-      </h2>
-      <p className="solve-muted">{children}</p>
+      <h2>Скоро в кабинете</h2>
+      <ul className="pt-soon-list">
+        {SOON.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ul>
     </section>
   )
 }
@@ -294,12 +308,38 @@ function Tile({ value, label }: { value: number | string; label: string }) {
   )
 }
 
-/** Кнопка-ссылка на задание; в демо задания не открываются. */
+/** Короткое сообщение внизу экрана (в демо — почему кнопка ничего не открывает). */
+const TOAST_EVENT = 'pt-toast'
+const toast = (text: string) => window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail: text }))
+
+function Toast() {
+  const [text, setText] = useState<string | null>(null)
+  useEffect(() => {
+    let timer: number | undefined
+    const onToast = (e: Event) => {
+      setText((e as CustomEvent<string>).detail)
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setText(null), 3200)
+    }
+    window.addEventListener(TOAST_EVENT, onToast)
+    return () => {
+      window.removeEventListener(TOAST_EVENT, onToast)
+      window.clearTimeout(timer)
+    }
+  }, [])
+  return text ? (
+    <div className="pt-toast" role="status">
+      {text}
+    </div>
+  ) : null
+}
+
+/** Кнопка-ссылка на задание; в демо задания не открываются — кнопка объясняет это по нажатию. */
 function Go({ token, demo, primary, children }: { token: string; demo: boolean; primary?: boolean; children: ReactNode }) {
   const cls = `sbtn ${primary ? 'sbtn-primary' : ''}`
   if (demo) {
     return (
-      <button className={cls} disabled title="В демо задания не открываются">
+      <button className={cls} onClick={() => toast('Это демо: у ученика здесь откроется задание.')}>
         {children}
       </button>
     )
@@ -423,13 +463,15 @@ function TelegramCard({ token, demo }: { token: string; demo: boolean }) {
       {tg.linked ? (
         <p className="pt-fine">
           Подключено{tg.username ? ` (@${tg.username})` : ''} ✓{' '}
-          {tg.reminders ? `Бот напомнит про тренеры в ${tg.remind_hour}:00, если ты ещё не занимался.` : 'Напоминания выключены — включить: /remind в боте.'}
+          {tg.reminders
+            ? `Бот напомнит про тренеры в ${tg.remind_hour}:00, если ты ещё не занимался.`
+            : 'Напоминания выключены — включить: /remind в боте.'}
         </p>
       ) : (
         <>
           <p className="pt-fine">
-            Бот @{TELEGRAM_BOT} каждый вечер напомнит про тренеры, а кнопка «Кабинет» в боте откроет всё сразу. Нажми
-            кнопку — код отправится сам. Или отправь боту код вручную.
+            Бот @{TELEGRAM_BOT} каждый вечер напомнит про тренеры, а кнопка «Кабинет» в боте откроет всё сразу. Нажми кнопку — код
+            отправится сам. Или отправь боту код вручную.
           </p>
           {tg.code && <p className="pt-tg-code">{formatCode(tg.code)}</p>}
         </>
@@ -489,6 +531,7 @@ function HomeSection({ v }: { v: View }) {
   const vocab = home.vocab
   const grammar = home.grammar ?? null
   const lesson = home.lessons[0]
+  const left = home.target_score !== null && v.latest !== null ? Math.max(0, home.target_score - v.latest) : null
   return (
     <>
       <Head title={home.student ? `${home.student}, привет!` : 'Привет!'} note="Что сделать сегодня и где ты сейчас." />
@@ -498,35 +541,46 @@ function HomeSection({ v }: { v: View }) {
         )}
         {v.latest !== null && <Tile value={v.latest} label={home.scores.length ? 'последний балл' : 'стартовый балл'} />}
         {home.target_score !== null && <Tile value={home.target_score} label="цель" />}
-        <Tile value={todo.length} label={plural(todo.length, 'задание ждёт', 'задания ждут', 'заданий ждут')} />
+        {left !== null ? (
+          <Tile value={left === 0 ? '✓' : `+${left}`} label={left === 0 ? 'цель достигнута' : 'осталось до цели'} />
+        ) : (
+          <Tile value={todo.length} label={plural(todo.length, 'задание ждёт', 'задания ждут', 'заданий ждут')} />
+        )}
       </Tiles>
 
-      <Card title="Сделать сейчас">
-        {todo.length === 0 && (!vocab || vocabDone) && (!grammar || grammarDone) && <p className="solve-muted">Новых заданий нет — всё сделано.</p>}
-        <ul className="pt-list">
-          {todo.slice(0, 4).map((a) => (
-            <TodoRow key={a.token} a={a} demo={v.demo} />
-          ))}
-          {vocab && <VocabRow vocab={vocab} done={vocabDone} />}
-          {grammar && <GrammarRow grammar={grammar} done={grammarDone} />}
-        </ul>
-        {todo.length > 4 && (
-          <a className="pt-more" href={v.link('homework')}>
-            Все задания · {todo.length}
-          </a>
-        )}
-      </Card>
-
-      {TELEGRAM_BOT && (vocab || grammar) && <TelegramCard token={v.token} demo={v.demo} />}
-
-      {lesson && (
-        <Card title="Последний урок" note={shortDate(lesson.date)}>
-          <LessonBody lesson={lesson} />
-          <a className="pt-more" href={v.link('lessons')}>
-            Все уроки
-          </a>
-        </Card>
-      )}
+      <div className="pt-cols">
+        <div className="pt-col">
+          <Card title="Сделать сейчас">
+            {todo.length === 0 && (!vocab || vocabDone) && (!grammar || grammarDone) && (
+              <p className="solve-muted">Новых заданий нет — всё сделано.</p>
+            )}
+            <ul className="pt-list">
+              {todo.slice(0, 4).map((a) => (
+                <TodoRow key={a.token} a={a} demo={v.demo} />
+              ))}
+              {vocab && <VocabRow vocab={vocab} done={vocabDone} />}
+              {grammar && <GrammarRow grammar={grammar} done={grammarDone} />}
+            </ul>
+            {todo.length > 4 && (
+              <a className="pt-more" href={v.link('homework')}>
+                Все задания · {todo.length}
+              </a>
+            )}
+          </Card>
+        </div>
+        <div className="pt-col">
+          {lesson && (
+            <Card title="Последний урок" note={shortDate(lesson.date)}>
+              <LessonBody lesson={lesson} />
+              <a className="pt-more" href={v.link('lessons')}>
+                Все уроки
+              </a>
+            </Card>
+          )}
+          {TELEGRAM_BOT && (vocab || grammar) && <TelegramCard token={v.token} demo={v.demo} />}
+          <SoonCard />
+        </div>
+      </div>
     </>
   )
 }
@@ -559,9 +613,6 @@ function HomeworkSection({ v }: { v: View }) {
           ))}
         </ul>
       </Card>
-      <Soon title="Работа над ошибками">
-        Повторное решение вопросов, в которых ты ошибся, — отдельным коротким заданием.
-      </Soon>
     </>
   )
 }
@@ -571,7 +622,7 @@ function TestsSection({ v }: { v: View }) {
   const done = v.done.filter((a) => a.kind === 'test')
   return (
     <>
-      <Head title="Разбор тестов" note="Пробные тесты в формате экзамена: модули с таймером, после сдачи — оценка балла и разбор." />
+      <Head title="Разбор тестов" note="В формате экзамена: модули с таймером, после сдачи — оценка балла и разбор каждого вопроса." />
       {todo.length > 0 && (
         <Card title="Нужно пройти">
           <ul className="pt-list">
@@ -591,10 +642,6 @@ function TestsSection({ v }: { v: View }) {
           ))}
         </ul>
       </Card>
-      <Soon title="Разбор по типам ошибок">
-        Сводка по каждому тесту: в каких навыках потеряны баллы, где не хватило времени и какие вопросы пропущены.
-      </Soon>
-      <Soon title="Комментарий преподавателя">Заметки преподавателя к тесту: что разобрать на следующем уроке.</Soon>
     </>
   )
 }
@@ -646,14 +693,11 @@ function AnalyticsSection({ v }: { v: View }) {
               ))}
             </div>
             <p className="solve-muted pt-fine">
-              Красным — навыки с точностью ниже 70%, зелёным — от 85%. Серым — пока меньше {MIN_SAMPLE} вопросов, выводы
-              делать рано.
+              Красным — навыки с точностью ниже 70%, зелёным — от 85%. Серым — пока меньше {MIN_SAMPLE} вопросов, выводы делать рано.
             </p>
           </Card>
         </>
       )}
-      <Soon title="Динамика">Как меняется точность от недели к неделе — по каждому навыку.</Soon>
-      <Soon title="Сложность и время">Точность на лёгких, средних и сложных вопросах и где уходит больше всего времени.</Soon>
     </>
   )
 }
@@ -663,7 +707,6 @@ function LessonsSection({ v }: { v: View }) {
   return (
     <>
       <Head title="Уроки" note="Что проходили на занятиях и что было задано." />
-      <Soon title="Следующий урок">Дата и время ближайшего занятия и что к нему подготовить.</Soon>
       {lessons_count > 0 && (
         <Card title="Пройденные темы" note={`${lessons_count} ${plural(lessons_count, 'урок', 'урока', 'уроков')}`}>
           <div className="pt-coverage">
@@ -700,7 +743,6 @@ function LessonsSection({ v }: { v: View }) {
           ))}
         </ul>
       </Card>
-      <Soon title="Материалы урока">Конспекты, теория и ссылки, которые преподаватель прикрепил к уроку.</Soon>
     </>
   )
 }
@@ -767,9 +809,6 @@ function ExamSection({ v }: { v: View }) {
           </>
         )}
       </Card>
-      <Soon title="План до экзамена">
-        План по неделям: какие темы осталось пройти, когда пробные тесты и что повторить в последние дни.
-      </Soon>
     </>
   )
 }
@@ -795,13 +834,12 @@ function VocabSection({ v }: { v: View }) {
               <VocabRow vocab={vocab} done={v.vocabDone} />
             </ul>
             <p className="solve-muted pt-fine">
-              Слова из вопросов, где ты ошибся, попадают в тренажёр сами. В разборе задания можно нажать на незнакомое
-              слово — оно тоже добавится.
+              Слова из вопросов, где ты ошибся, попадают в тренажёр сами. В разборе задания можно нажать на незнакомое слово — оно тоже
+              добавится.
             </p>
           </Card>
         </>
       )}
-      <Soon title="Мои слова">Список всех твоих слов: выученные, в работе и трудные — с определением и переводом.</Soon>
     </>
   )
 }
@@ -818,7 +856,10 @@ function GrammarSection({ v }: { v: View }) {
       ) : (
         <>
           <Tiles>
-            <Tile value={grammar.due} label={plural(grammar.due, 'правило ждёт повторения', 'правила ждут повторения', 'правил ждут повторения')} />
+            <Tile
+              value={grammar.due}
+              label={plural(grammar.due, 'правило ждёт повторения', 'правила ждут повторения', 'правил ждут повторения')}
+            />
             <Tile value={grammar.started - grammar.known} label="в работе" />
             <Tile value={`${grammar.known}/${grammar.total}`} label="освоено" />
           </Tiles>
@@ -827,8 +868,8 @@ function GrammarSection({ v }: { v: View }) {
               <GrammarRow grammar={grammar} done={v.grammarDone} />
             </ul>
             <p className="solve-muted pt-fine">
-              Каждый день — одно-два новых правила и повторение старых. Правило, в котором ошибся, вернётся в тот же день
-              с другим предложением, а выученное — через несколько дней.
+              Каждый день — одно-два новых правила и повторение старых. Правило, в котором ошибся, вернётся в тот же день с другим
+              предложением, а выученное — через несколько дней.
             </p>
           </Card>
         </>
