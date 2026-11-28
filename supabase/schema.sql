@@ -2090,7 +2090,7 @@ begin
           -- из плана урока ученику идут тема, цели, результат и теория; заметки и итог — нет
           select jsonb_build_object('date', l.date, 'duration_min', l.duration_min,
                                     'topics', to_jsonb(l.topics), 'homework', l.homework,
-                                    'title', coalesce(l.plan ->> 'title', ''),
+                                    'title', coalesce(nullif(l.title, ''), l.plan ->> 'title', ''),
                                     'goals', coalesce(l.plan ->> 'goals', ''),
                                     'success', coalesce(l.plan ->> 'success', ''),
                                     'theory', coalesce(l.plan ->> 'theory', '')) as j,
