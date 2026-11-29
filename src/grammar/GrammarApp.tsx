@@ -17,7 +17,7 @@ import {
 import { plural } from '../vocab'
 import { PortalBack } from '../portal/PortalBack'
 import { GrammarStatsView } from '../components/StudentGrammar'
-import { SessionDone, Tile, TrainerHead } from '../vocab/TrainerUi'
+import { SessionDone, Tile, TrainerHead } from '../components/StudentUi'
 import { fastForwardGrammarDemo, grammarDemoBackend, grammarDemoStats, resetGrammarDemo } from './demo'
 import '../vocab/vocab.css'
 import './grammar.css'

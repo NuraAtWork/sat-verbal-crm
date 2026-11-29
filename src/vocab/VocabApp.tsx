@@ -19,7 +19,7 @@ import {
 } from '../vocab'
 import { demoBackend } from './demo'
 import { PortalBack } from '../portal/PortalBack'
-import { SessionDone, Tile, TrainerHead } from './TrainerUi'
+import { SessionDone, Tile, TrainerHead } from '../components/StudentUi'
 import './vocab.css'
 
 // Тренер словаря для ученика: постоянная ссылка #/vocab/<token>, без входа.

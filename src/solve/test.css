@@ -5,31 +5,6 @@
   background: #fff;
 }
 
-.tp-intro h1 {
-  margin-bottom: 6px;
-}
-
-.tp-kicker {
-  color: #5b5bd6;
-  font-weight: 600;
-  margin: 0 0 16px;
-}
-
-.tp-modtable {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 0 0 18px;
-  font-variant-numeric: tabular-nums;
-}
-
-.tp-modtable td {
-  padding: 8px 10px;
-  border-bottom: 1px solid #e6e6eb;
-}
-
-.tp-modtable td:first-child {
-  font-weight: 600;
-}
 
 /* --- модуль --- */
 
@@ -454,48 +429,14 @@
 /* --- результат --- */
 
 .tp-score-label {
-  margin-top: 6px;
   font-weight: 600;
+  color: #3c3f4a;
 }
 
 .tp-score-note {
-  max-width: 520px;
-  margin: 4px auto 16px;
+  max-width: 560px;
   font-size: 0.85rem;
   color: #6e7180;
-}
-
-.tp-modsum {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-.tp-modsum-item {
-  display: flex;
-  flex-direction: column;
-  min-width: 120px;
-  padding: 10px 14px;
-  border: 1px solid #e6e6eb;
-  border-radius: 10px;
-}
-
-.tp-modsum-item span {
-  color: #6e7180;
-  font-size: 0.85rem;
-}
-
-.tp-modsum-item strong {
-  font-size: 1.4rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.tp-modsum-item small {
-  font-size: 0.9rem;
-  color: #6e7180;
-  font-weight: 500;
 }
 
 .tp-rev-module {

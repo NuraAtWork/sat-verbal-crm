@@ -1,8 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { CalendarClock, CircleDashed, ClipboardList, ListChecks, Target, Timer } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { QuestionView } from '../components/QuestionView'
+import { Hero, IconTile, ReviewLegend, ReviewStatus } from '../components/StudentUi'
 import { PortalBack } from '../portal/PortalBack'
-import { formatDate } from '../dates'
+import { daysUntil, formatDate, plural } from '../dates'
+import { resultTitle, resultTone, reviewCell } from '../results'
 import {
   formatDuration,
   getAssignment,
@@ -39,6 +42,9 @@ function loadProgress(token: string, n: number): Progress | null {
 }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** Домашнее задание — голубой тон, как в кабинете (docs/DESIGN.md, раздел 13). */
+const TONE = 'tone-sky'
 
 export function SolveApp({ token }: { token: string }) {
   if (!supabase) {
@@ -179,16 +185,29 @@ function Solve({ sb, token }: { sb: SupabaseClient; token: string }) {
   if (phase === 'intro') {
     return (
       <Shell title={data.title}>
-        <div className="solve-card">
+        <div className={`solve-card vt-card ${TONE}`}>
           <PortalBack />
-          <p className="solve-muted">{data.student ? `${data.student}, привет!` : 'Привет!'}</p>
-          <h1>{data.title}</h1>
+          <Hero icon={ClipboardList} kicker={data.student ? `${data.student}, привет!` : 'Привет!'} title={data.title} />
+          <div className="vt-tiles">
+            <IconTile
+              icon={ListChecks}
+              tone="tone-sky"
+              value={data.questions.length}
+              label={plural(data.questions.length, 'вопрос', 'вопроса', 'вопросов')}
+            />
+            {data.due_date && (
+              <IconTile
+                icon={CalendarClock}
+                tone={daysUntil(data.due_date) <= 1 ? 'tone-amber' : 'tone-violet'}
+                value={formatDate(data.due_date)}
+                label="сдать до"
+              />
+            )}
+          </div>
           <ul className="solve-facts">
-            <li>{data.questions.length} вопросов</li>
-            {data.due_date && <li>Сдать до {formatDate(data.due_date)}</li>}
-            <li>Таймер запустится после «Начать» и считает время на каждый вопрос.</li>
-            <li>Между вопросами можно переходить. Прогресс сохраняется, если закрыть вкладку.</li>
-            <li>После «Завершить» ответы изменить нельзя — сразу увидишь результат и разбор.</li>
+            <li>Таймер идёт с «Начать» и считает время на каждый вопрос.</li>
+            <li>Между вопросами можно переходить; если закрыть вкладку, прогресс сохранится.</li>
+            <li>После «Завершить» ответы не изменить — сразу будут результат и разбор.</li>
           </ul>
           <button className="sbtn sbtn-primary sbtn-big" onClick={onStart}>
             Начать
@@ -312,11 +331,11 @@ function Player(props: {
   const q = data.questions[current]
 
   return (
-    <div className="player">
+    <div className={`player ${TONE}`}>
       <header className="player-bar">
         <div className="player-title">{data.title}</div>
         <div className="player-timer" title="Время решения">
-          ⏱ {formatDuration(total)}
+          <Timer size={15} aria-hidden="true" /> {formatDuration(total)}
         </div>
         <button className="sbtn" onClick={finish} disabled={submitting}>
           {submitting ? 'Отправляю…' : 'Завершить'}
@@ -325,6 +344,16 @@ function Player(props: {
 
       {error && <p className="solve-error">Не удалось отправить: {error}. Попробуйте ещё раз.</p>}
 
+      <div
+        className="player-meter"
+        role="progressbar"
+        aria-label="Отвечено"
+        aria-valuemin={0}
+        aria-valuemax={n}
+        aria-valuenow={answeredCount}
+      >
+        <div style={{ width: `${(answeredCount / n) * 100}%` }} />
+      </div>
       <div className="player-progress">
         Вопрос {current + 1} из {n} · отвечено {answeredCount}
       </div>
@@ -368,21 +397,27 @@ function Player(props: {
 function Results({ token, data, result }: { token: string; data: StudentAssignment; result: SubmitResult }) {
   const firstWrong = result.results.findIndex((r) => !r.is_correct)
   const [current, setCurrent] = useState(firstWrong === -1 ? 0 : firstWrong)
-  const pct = result.total_count ? Math.round((result.correct_count / result.total_count) * 100) : 0
+  const pct = result.total_count ? Math.round((result.correct_count / result.total_count) * 100) : null
+  const skipped = result.results.filter((x) => !x.answer).length
   const r = result.results[current]
   const q = data.questions[current]
 
   return (
-    <div className="player">
-      <div className="solve-card results-card">
+    <div className={`player ${TONE}`}>
+      <div className={`solve-card vt-card results-card ${TONE}`}>
         <PortalBack />
-        <p className="solve-muted">{data.title}</p>
-        <div className="results-score">
-          {result.correct_count} <span>/ {result.total_count}</span>
+        <Hero icon={ClipboardList} kicker={data.title} title={resultTitle(pct, 'Есть что разобрать')} />
+        <div className="vt-tiles">
+          <IconTile
+            icon={Target}
+            tone={resultTone(pct) || 'tone-indigo'}
+            value={`${result.correct_count} из ${result.total_count}`}
+            label={pct === null ? 'верно' : `${pct}% верно`}
+          />
+          <IconTile icon={Timer} tone="tone-violet" value={formatDuration(result.duration_sec)} label="время" />
+          {skipped > 0 && <IconTile icon={CircleDashed} tone="tone-amber" value={skipped} label="без ответа" />}
         </div>
-        <p>
-          {pct}% верно · время {formatDuration(result.duration_sec)} · ответы отправлены преподавателю
-        </p>
+        <p className="solve-muted results-note">Ответы отправлены преподавателю.</p>
       </div>
 
       <h2 className="results-h">Разбор</h2>
@@ -390,7 +425,7 @@ function Results({ token, data, result }: { token: string; data: StudentAssignme
         {result.results.map((x, i) => (
           <button
             key={x.n}
-            className={`pcell ${x.is_correct ? 'pcell-ok' : 'pcell-bad'} ${i === current ? 'pcell-current' : ''}`}
+            className={`pcell ${reviewCell(x)} ${i === current ? 'pcell-current' : ''}`}
             onClick={() => setCurrent(i)}
             title={x.is_correct ? 'Верно' : `Твой ответ: ${x.answer ?? '—'}, верно: ${x.correct}`}
           >
@@ -398,13 +433,11 @@ function Results({ token, data, result }: { token: string; data: StudentAssignme
           </button>
         ))}
       </div>
+      <ReviewLegend />
 
       {q && r && (
         <>
-          <div className="player-progress">
-            Вопрос {current + 1}: {r.is_correct ? 'верно ✓' : r.answer ? `твой ответ ${r.answer}, верно ${r.correct}` : `нет ответа, верно ${r.correct}`}{' '}
-            · {formatDuration(r.time_sec)}
-          </div>
+          <ReviewStatus r={r} where={`Вопрос ${current + 1}`} />
           <WordLookup token={token}>
             <div className="paper player-paper">
               <QuestionView q={q} number={current + 1} selected={r.answer} correct={r.correct} />
@@ -415,7 +448,7 @@ function Results({ token, data, result }: { token: string; data: StudentAssignme
               ← Назад
             </button>
             <button
-              className="sbtn"
+              className="sbtn sbtn-primary"
               onClick={() => setCurrent((c) => Math.min(result.results.length - 1, c + 1))}
               disabled={current === result.results.length - 1}
             >
