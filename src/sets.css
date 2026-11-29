@@ -131,15 +131,16 @@
   box-shadow: inset 0 0 0 1px #5b5bd6;
 }
 
+/* Разбор: контур и лёгкая заливка, без плотных цветных плашек (docs/DESIGN.md, раздел 13) */
 .setq-choice.is-correct {
   border-color: #1d7a46;
-  background: #e4f4ea;
+  background: #f1faf5;
   box-shadow: inset 0 0 0 1px #1d7a46;
 }
 
 .setq-choice.is-wrong {
   border-color: #c2372f;
-  background: #fdecea;
+  background: #fef6f6;
   box-shadow: inset 0 0 0 1px #c2372f;
 }
 
@@ -425,6 +426,159 @@
   font-size: 15px;
 }
 
+/* ===== Общие части страниц ученика: карточка, плитки с иконками, шапка, «что повторить» (StudentUi.tsx) ===== */
+
+.vt-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.vt-card > * {
+  margin: 0;
+}
+
+.vt-card h1 {
+  margin: 0;
+}
+
+.vt-label {
+  color: #6e7180;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.vt-tiles {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+}
+
+.vt-tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 1px;
+  padding: 12px 14px;
+  border: 1px solid #e6e6eb;
+  border-radius: 10px;
+  background: #fff;
+}
+
+/* иконка плитки в своём тоне (как плитки кабинета) */
+.vt-tile-icon {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--tone-soft, #eeeefd);
+  color: var(--tone, #5b5bd6);
+}
+
+.vt-tile-value {
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: #111318;
+}
+
+.vt-tile-label {
+  font-size: 12.5px;
+  color: #6e7180;
+}
+
+
+
+/* Шапка стартового экрана и итога: иконка тренера в его тоне */
+.vt-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.vt-hero-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--tone-soft, #eeeefd);
+  color: var(--tone, #5b5bd6);
+}
+
+.vt-hero-text > * {
+  margin: 0;
+}
+
+.vt-hero-hi {
+  color: #6e7180;
+  font-size: 13.5px;
+}
+
+.vt-demo {
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f1f4;
+  color: #6e7180;
+  font-size: 12px;
+  font-weight: 500;
+  vertical-align: 4px;
+}
+
+/* Итог сессии: что стоит повторить — тёплыми чипами */
+.vt-again {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vt-again > p {
+  margin: 0;
+}
+
+.vt-again-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vt-again-chip {
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: #fff3dc;
+  color: #8a5300;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+@media (max-width: 560px) {
+  .vt-tile {
+    column-gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .vt-tile-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+
+  .vt-hero-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
+}
+
 .player {
   max-width: 860px;
   margin: 0 auto;
@@ -456,8 +610,30 @@
 }
 
 .player-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+}
+
+.player-timer svg {
+  color: #6e7180;
+}
+
+/* Полоска «отвечено из всех» — в тоне задания */
+.player-meter {
+  height: 6px;
+  border-radius: 3px;
+  background: #e6e6eb;
+  overflow: hidden;
+}
+
+.player-meter > div {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--tone, #5b5bd6);
+  transition: width 0.25s ease;
 }
 
 .player-progress {
@@ -515,15 +691,115 @@
   font-weight: 600;
 }
 
+/* пропуск — нейтральный пунктир: это не ошибка, а «не успел / не ответил» */
+.pcell-skip {
+  border: 1px dashed #9a9da8;
+  background: #f6f6f8;
+  color: #6e7180;
+  font-weight: 600;
+}
+
 .pcell-current {
   outline: 2px solid #111318;
   outline-offset: 1px;
 }
 
 .results-card {
-  margin-top: 0;
+  /* на всю ширину колонки разбора: автоматические поля во flex-колонке сжимали карточку */
+  margin: 0;
   max-width: none;
-  text-align: center;
+  align-self: stretch;
+}
+
+.results-note {
+  font-size: 13px;
+}
+
+/* Оценка балла теста — главная цифра итога */
+.results-estimate {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.results-estimate .results-score {
+  margin: 0;
+}
+
+/* Легенда палитры разбора */
+.rv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12.5px;
+  color: #6e7180;
+}
+
+.rv-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rv-legend i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.rv-legend .rv-ok {
+  border: 1px solid #1d7a46;
+  background: #e4f4ea;
+}
+
+.rv-legend .rv-bad {
+  border: 1px solid #c2372f;
+  background: #fdecea;
+}
+
+.rv-legend .rv-skip {
+  border: 1px dashed #9a9da8;
+  background: #f6f6f8;
+}
+
+/* Статус вопроса в разборе — плашка и время */
+.rv-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.rv-chip {
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.rv-chip.is-ok {
+  background: #e7f6ee;
+  color: #1a7a4f;
+}
+
+.rv-chip.is-bad {
+  background: #fdecec;
+  color: #b42f2f;
+}
+
+.rv-chip.is-skip {
+  background: #f1f1f4;
+  color: #3c3f4a;
+}
+
+.rv-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #6e7180;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .results-score {

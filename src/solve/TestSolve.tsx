@@ -1,11 +1,27 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import DOMPurify from 'dompurify'
-import { Bookmark, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, Flag } from 'lucide-react'
+import {
+  Bookmark,
+  CalendarClock,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  Eye,
+  EyeOff,
+  FileCheck2,
+  Flag,
+  Layers,
+  ListChecks,
+  Timer,
+} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { QuestionView } from '../components/QuestionView'
+import { Hero, IconTile, ReviewLegend, ReviewStatus } from '../components/StudentUi'
+import { resultTitle, resultTone, reviewCell } from '../results'
 import { PortalBack } from '../portal/PortalBack'
 import { WordLookup } from '../vocab/WordLookup'
-import { formatDate } from '../dates'
+import { daysUntil, formatDate } from '../dates'
 import {
   estimateRwScore,
   formatDuration,
@@ -22,6 +38,9 @@ import './test.css'
 // поэтому перезагрузка страницы таймер не сбрасывает. Ключ и объяснения приходят только после сдачи.
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** Пробный тест — индиго, как в кабинете (docs/DESIGN.md, раздел 13). Модуль теста не перекрашивается: он как на экзамене. */
+const TONE = 'tone-indigo'
 
 function Html({ html, className }: { html: string; className?: string }) {
   const clean = useMemo(
@@ -192,44 +211,39 @@ export function TestSolve({ sb, token, data }: { sb: SupabaseClient; token: stri
   }
 
   const total = modules.reduce((a, m) => a + m.count, 0)
+  const minutes = modules.reduce((a, m) => a + m.minutes, 0)
+  const sameLength = modules.every((m) => m.minutes === modules[0].minutes)
 
   if (done === 0) {
     return (
-      <div className="solve-card tp-intro">
+      <div className={`solve-card vt-card tp-intro ${TONE}`}>
         <PortalBack />
-        <p className="solve-muted">{data.student ? `${data.student}, привет!` : 'Привет!'}</p>
-        <h1>{data.title}</h1>
-        <p className="tp-kicker">Пробный тест · Reading and Writing</p>
-        <table className="tp-modtable">
-          <tbody>
-            {modules.map((m, i) => (
-              <tr key={i}>
-                <td>{m.title || `Модуль ${i + 1}`}</td>
-                <td>
-                  {m.count} {plural(m.count, 'вопрос', 'вопроса', 'вопросов')}
-                </td>
-                <td>{m.minutes} мин</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Hero icon={FileCheck2} kicker={data.student ? `${data.student}, привет!` : 'Привет!'} title={data.title} tag="пробный тест" />
+        <div className="vt-tiles">
+          <IconTile icon={ListChecks} tone="tone-sky" value={total} label={plural(total, 'вопрос', 'вопроса', 'вопросов')} />
+          <IconTile
+            icon={Layers}
+            tone="tone-violet"
+            value={modules.length}
+            label={`${plural(modules.length, 'модуль', 'модуля', 'модулей')}${sameLength ? ` по ${modules[0].minutes} мин` : ''}`}
+          />
+          <IconTile icon={Timer} tone="tone-teal" value={minutes} label={`${plural(minutes, 'минута', 'минуты', 'минут')} всего`} />
+          {data.due_date && (
+            <IconTile
+              icon={CalendarClock}
+              tone={daysUntil(data.due_date) <= 1 ? 'tone-amber' : 'tone-pink'}
+              value={formatDate(data.due_date)}
+              label="сдать до"
+            />
+          )}
+        </div>
         <ul className="solve-facts">
+          <li>Проходи в один заход, как на экзамене. У каждого модуля свой таймер: он идёт, даже если закрыть вкладку, а когда время выйдет, модуль сдастся сам.</li>
           <li>
-            Всего {total} {plural(total, 'вопрос', 'вопроса', 'вопросов')}. Проходи в один заход, как на настоящем
-            экзамене.
+            Внутри модуля можно переходить между вопросами, отмечать «Проверить позже» и вычёркивать варианты (кнопка <s>ABC</s>).
           </li>
-          <li>
-            У каждого модуля свой таймер. Он идёт непрерывно с момента старта — даже если закрыть вкладку. Когда время
-            выйдет, модуль закроется сам и ответы отправятся.
-          </li>
-          <li>
-            Внутри модуля можно переходить между вопросами, отмечать вопросы флажком «Проверить позже» и вычёркивать
-            варианты (кнопка <s>ABC</s>).
-          </li>
-          <li>После сдачи модуля вернуться к нему нельзя.</li>
-          <li>Неверный ответ не снимает баллы — лучше ответить на все вопросы.</li>
-          {data.due_date && <li>Сдать до {formatDate(data.due_date)}.</li>}
-          <li>После теста увидишь результат по модулям, оценку балла и разбор ошибок.</li>
+          <li>Сданный модуль не открыть снова. За неверный ответ баллы не снимаются — отвечай на все вопросы.</li>
+          <li>После теста — оценка балла, результат по модулям и разбор ошибок.</li>
         </ul>
         {error && <p className="solve-error">Не получилось начать: {error}</p>}
         <button className="sbtn sbtn-primary sbtn-big" onClick={() => onStart(0)} disabled={busy}>
@@ -242,18 +256,19 @@ export function TestSolve({ sb, token, data }: { sb: SupabaseClient; token: stri
   // между модулями
   const next = modules[done]
   return (
-    <div className="solve-card tp-intro">
-      <p className="tp-kicker">
-        {modules[done - 1].title || `Модуль ${done}`} сдан ✓
-      </p>
-      <h1>Дальше — {next.title || `модуль ${done + 1}`}</h1>
+    <div className={`solve-card vt-card tp-intro ${TONE}`}>
+      <Hero
+        icon={CircleCheck}
+        kicker={`${modules[done - 1].title || `Модуль ${done}`} сдан`}
+        title={`Дальше — ${(next.title || `модуль ${done + 1}`).toLowerCase()}`}
+      />
+      <div className="vt-tiles">
+        <IconTile icon={ListChecks} tone="tone-sky" value={next.count} label={plural(next.count, 'вопрос', 'вопроса', 'вопросов')} />
+        <IconTile icon={Timer} tone="tone-teal" value={next.minutes} label={`${plural(next.minutes, 'минута', 'минуты', 'минут')} на модуль`} />
+      </div>
       <ul className="solve-facts">
-        <li>
-          {next.count} {plural(next.count, 'вопрос', 'вопроса', 'вопросов')}, {next.minutes} {plural(next.minutes, 'минута', 'минуты', 'минут')}. Таймер стартует
-          после кнопки «Начать».
-        </li>
+        <li>Таймер стартует после «Начать». Если нужен перерыв — сделай его сейчас.</li>
         <li>Вернуться к предыдущему модулю нельзя.</li>
-        <li>Если нужен перерыв — сделай его сейчас, до старта модуля.</li>
       </ul>
       {error && <p className="solve-error">Не получилось начать: {error}</p>}
       <button className="sbtn sbtn-primary sbtn-big" onClick={() => onStart(done)} disabled={busy}>
@@ -581,6 +596,7 @@ function TestResults({
   const correct = result.correct_count ?? results.filter((r) => r.is_correct).length
   const total = result.total_count ?? results.length
   const score = result.score_estimate ?? estimateRwScore(correct, total)
+  const pct = total ? Math.round((correct / total) * 100) : null
   const firstWrong = results.findIndex((r) => !r.is_correct)
   const [current, setCurrent] = useState(firstWrong === -1 ? 0 : firstWrong)
   const r = results[current]
@@ -589,38 +605,37 @@ function TestResults({
   const moduleOf = (i: number) => ranges.findIndex((x) => i >= x.start && i < x.end)
 
   return (
-    <div className="player tp-results">
-      <div className="solve-card results-card">
+    <div className={`player tp-results ${TONE}`}>
+      <div className={`solve-card vt-card results-card ${TONE}`}>
         <PortalBack />
-        <p className="solve-muted">{data.title}</p>
-        <div className="tp-score-label">Оценка балла Reading and Writing</div>
-        <div className="results-score">≈ {score ?? '—'}</div>
+        <Hero icon={FileCheck2} kicker={data.title} title={resultTitle(pct, 'Есть что разобрать')} />
+        <div className="results-estimate">
+          <span className="results-score">≈ {score ?? '—'}</span>
+          <span className="tp-score-label">оценка балла Reading and Writing</span>
+        </div>
         <p className="tp-score-note">
           Это приблизительная оценка по доле верных ответов, а не официальный балл SAT: настоящая шкала зависит от
           сложности вопросов и модуля.
         </p>
-        <div className="tp-modsum">
+        <div className="vt-tiles">
           {modules.map((m, i) => {
             const part = results.slice(ranges[i].start, ranges[i].end)
             const ok = part.filter((x) => x.is_correct).length
+            const modPct = part.length ? Math.round((ok / part.length) * 100) : null
             return (
-              <div key={i} className="tp-modsum-item">
-                <span>{m.title || `Модуль ${i + 1}`}</span>
-                <strong>
-                  {ok} <small>/ {part.length}</small>
-                </strong>
-              </div>
+              <IconTile
+                key={i}
+                icon={Layers}
+                tone={resultTone(modPct) || 'tone-indigo'}
+                value={`${ok} из ${part.length}`}
+                label={m.title || `Модуль ${i + 1}`}
+              />
             )
           })}
-          <div className="tp-modsum-item">
-            <span>Всего</span>
-            <strong>
-              {correct} <small>/ {total}</small>
-            </strong>
-          </div>
+          <IconTile icon={Timer} tone="tone-violet" value={formatDuration(result.duration_sec)} label="время на вопросы" />
         </div>
-        <p className="solve-muted">
-          Время на вопросы: {formatDuration(result.duration_sec)} · результаты отправлены преподавателю
+        <p className="solve-muted results-note">
+          Всего верно {correct} из {total}. Результаты отправлены преподавателю.
         </p>
       </div>
 
@@ -634,7 +649,7 @@ function TestResults({
               return (
                 <button
                   key={x.n}
-                  className={`pcell ${x.is_correct ? 'pcell-ok' : 'pcell-bad'} ${i === current ? 'pcell-current' : ''}`}
+                  className={`pcell ${reviewCell(x)} ${i === current ? 'pcell-current' : ''}`}
                   onClick={() => setCurrent(i)}
                   title={x.is_correct ? 'Верно' : `Твой ответ: ${x.answer ?? '—'}, верно: ${x.correct}`}
                 >
@@ -646,13 +661,14 @@ function TestResults({
         </div>
       ))}
 
+      <ReviewLegend />
+
       {q && r && (
         <>
-          <div className="player-progress">
-            {modules[moduleOf(current)]?.title}, вопрос {current - ranges[Math.max(0, moduleOf(current))].start + 1}:{' '}
-            {r.is_correct ? 'верно ✓' : r.answer ? `твой ответ ${r.answer}, верно ${r.correct}` : `нет ответа, верно ${r.correct}`}{' '}
-            · {formatDuration(r.time_sec)}
-          </div>
+          <ReviewStatus
+            r={r}
+            where={`${modules[moduleOf(current)]?.title ?? ''}, вопрос ${current - ranges[Math.max(0, moduleOf(current))].start + 1}`}
+          />
           <WordLookup token={token}>
             <div className="paper player-paper">
               <QuestionView
@@ -674,7 +690,7 @@ function TestResults({
               ← Назад
             </button>
             <button
-              className="sbtn"
+              className="sbtn sbtn-primary"
               onClick={() => setCurrent((c) => Math.min(results.length - 1, c + 1))}
               disabled={current === results.length - 1}
             >
