@@ -1,16 +1,25 @@
 import {
   BarChart3,
   BookOpen,
+  CalendarClock,
   CalendarDays,
+  CircleCheck,
   ClipboardList,
   FileCheck2,
+  Flag,
   Home as HomeIcon,
+  Layers,
+  ListChecks,
+  RotateCcw,
   SpellCheck,
   Target,
+  Timer,
+  TrendingUp,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ScoreChart } from '../components/ScoreChart'
+import { SkillChip } from '../components/SkillChip'
 import { daysUntil, plural, pluralDays, toIsoDate } from '../dates'
 import {
   fetchPortalHome,
@@ -21,7 +30,7 @@ import {
   type PortalGrammar,
   type PortalVocab,
 } from '../portal'
-import { SKILLS, skillName } from '../sat'
+import { SKILLS, skillName, skillTone } from '../sat'
 import { supabase } from '../supabase'
 import { TELEGRAM_BOT, botLink, fetchPortalTelegram, formatCode, type PortalTelegram } from '../telegram'
 import { demoHome } from './demo'
@@ -62,6 +71,39 @@ function shortDate(value: string): string {
   const d = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value)
   return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
 }
+
+/** «Воскресенье, 29 ноября» — для приветствия на Главной. */
+function todayLine(): string {
+  const s = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+/** До экзамена ≤ 14 дней — тёплый тон, как плашка срочности в CRM (docs/DESIGN.md). */
+const EXAM_SOON_DAYS = 14
+
+/**
+ * Тип дела — иконкой в тоне (docs/DESIGN.md, раздел 11): та же иконка, что у раздела в навигации.
+ * Слова — фиолетовый (Words in Context, домен Craft), грамматика — бирюзовый (домен Conventions).
+ */
+const KIND = {
+  homework: { icon: ClipboardList, tone: 'tone-sky' },
+  test: { icon: FileCheck2, tone: 'tone-indigo' },
+  vocab: { icon: BookOpen, tone: 'tone-violet' },
+  grammar: { icon: SpellCheck, tone: 'tone-teal' },
+} as const satisfies Record<string, { icon: LucideIcon; tone: string }>
+
+function KindIcon({ kind }: { kind: keyof typeof KIND }) {
+  const { icon: Icon, tone } = KIND[kind]
+  return (
+    <span className={`pt-kind ${tone}`} aria-hidden="true">
+      <Icon size={17} />
+    </span>
+  )
+}
+
+/** Одна залитая кнопка на экран: у первого невыполненного дела — primary, у следующих — soft. */
+type Emphasis = 'primary' | 'soft' | 'plain'
+const btnClass = (e: Emphasis) => `sbtn${e === 'plain' ? '' : ` sbtn-${e}`}`
 
 export function PortalApp({ token }: { token: string }) {
   const demo = token === 'demo'
@@ -299,9 +341,12 @@ function Tiles({ children }: { children: ReactNode }) {
   return <div className="pt-tiles">{children}</div>
 }
 
-function Tile({ value, label }: { value: number | string; label: string }) {
+function Tile({ value, label, icon: Icon, tone }: { value: number | string; label: string; icon: LucideIcon; tone: string }) {
   return (
-    <div className="pt-tile">
+    <div className={`pt-tile ${tone}`}>
+      <span className="pt-tile-icon" aria-hidden="true">
+        <Icon size={18} />
+      </span>
       <span className="pt-tile-value">{value}</span>
       <span className="pt-tile-label">{label}</span>
     </div>
@@ -335,8 +380,8 @@ function Toast() {
 }
 
 /** Кнопка-ссылка на задание; в демо задания не открываются — кнопка объясняет это по нажатию. */
-function Go({ token, demo, primary, children }: { token: string; demo: boolean; primary?: boolean; children: ReactNode }) {
-  const cls = `sbtn ${primary ? 'sbtn-primary' : ''}`
+function Go({ token, demo, emphasis, children }: { token: string; demo: boolean; emphasis: Emphasis; children: ReactNode }) {
+  const cls = btnClass(emphasis)
   if (demo) {
     return (
       <button className={cls} onClick={() => toast('Это демо: у ученика здесь откроется задание.')}>
@@ -354,10 +399,11 @@ function Go({ token, demo, primary, children }: { token: string; demo: boolean; 
 const sizeNote = (a: PortalAssignment) =>
   `${a.questions} ${plural(a.questions, 'вопрос', 'вопроса', 'вопросов')}${a.minutes ? ` · ${a.minutes} мин` : ''}`
 
-function TodoRow({ a, demo }: { a: PortalAssignment; demo: boolean }) {
+function TodoRow({ a, demo, emphasis }: { a: PortalAssignment; demo: boolean; emphasis: Emphasis }) {
   const overdue = a.due_date ? daysUntil(a.due_date) < 0 : false
   return (
     <li className="pt-row">
+      <KindIcon kind={a.kind === 'test' ? 'test' : 'homework'} />
       <div className="pt-row-main">
         <div className="pt-row-title">
           {a.title}
@@ -374,7 +420,7 @@ function TodoRow({ a, demo }: { a: PortalAssignment; demo: boolean }) {
           {a.started_at && ' · начато'}
         </div>
       </div>
-      <Go token={a.token} demo={demo} primary>
+      <Go token={a.token} demo={demo} emphasis={emphasis}>
         {a.started_at ? 'Продолжить' : 'Начать'}
       </Go>
     </li>
@@ -383,8 +429,11 @@ function TodoRow({ a, demo }: { a: PortalAssignment; demo: boolean }) {
 
 function DoneRow({ a, demo }: { a: PortalAssignment; demo: boolean }) {
   const pct = a.total_count ? Math.round(((a.correct_count ?? 0) / a.total_count) * 100) : null
+  // как пороги навыков в Аналитике: ≥ 85% — хорошо, < 70% — подтянуть
+  const tone = pct === null ? '' : pct >= STRONG_FROM * 100 ? 'tone-green' : pct < WEAK_BELOW * 100 ? 'tone-amber' : ''
   return (
     <li className="pt-row">
+      <KindIcon kind={a.kind === 'test' ? 'test' : 'homework'} />
       <div className="pt-row-main">
         <div className="pt-row-title">{a.title}</div>
         <div className="pt-row-meta">
@@ -393,17 +442,18 @@ function DoneRow({ a, demo }: { a: PortalAssignment; demo: boolean }) {
           {a.score_estimate !== null && ` · примерно ${a.score_estimate} баллов`}
         </div>
       </div>
-      {pct !== null && <span className="pt-pct">{pct}%</span>}
-      <Go token={a.token} demo={demo}>
+      {pct !== null && <span className={`pt-result ${tone}`}>{pct}%</span>}
+      <Go token={a.token} demo={demo} emphasis="plain">
         Разбор
       </Go>
     </li>
   )
 }
 
-function VocabRow({ vocab, done }: { vocab: PortalVocab; done: boolean }) {
+function VocabRow({ vocab, done, emphasis }: { vocab: PortalVocab; done: boolean; emphasis: Emphasis }) {
   return (
     <li className="pt-row">
+      <KindIcon kind="vocab" />
       <div className="pt-row-main">
         <div className="pt-row-title">Слова на сегодня</div>
         <div className="pt-row-meta">
@@ -414,16 +464,17 @@ function VocabRow({ vocab, done }: { vocab: PortalVocab; done: boolean }) {
               : 'Новые слова и повторение — 10 минут'}
         </div>
       </div>
-      <a className={`sbtn ${done ? '' : 'sbtn-primary'}`} href={`#/vocab/${vocab.token}`}>
+      <a className={btnClass(done ? 'plain' : emphasis)} href={`#/vocab/${vocab.token}`}>
         {done ? 'Открыть' : 'Тренировать'}
       </a>
     </li>
   )
 }
 
-function GrammarRow({ grammar, done }: { grammar: PortalGrammar; done: boolean }) {
+function GrammarRow({ grammar, done, emphasis }: { grammar: PortalGrammar; done: boolean; emphasis: Emphasis }) {
   return (
     <li className="pt-row">
+      <KindIcon kind="grammar" />
       <div className="pt-row-main">
         <div className="pt-row-title">Грамматика на сегодня</div>
         <div className="pt-row-meta">
@@ -434,7 +485,7 @@ function GrammarRow({ grammar, done }: { grammar: PortalGrammar; done: boolean }
               : 'Новое правило и повторение — 5–10 минут'}
         </div>
       </div>
-      <a className={`sbtn ${done ? '' : 'sbtn-primary'}`} href={`#/grammar/${grammar.token}`}>
+      <a className={btnClass(done ? 'plain' : emphasis)} href={`#/grammar/${grammar.token}`}>
         {done ? 'Открыть' : 'Тренировать'}
       </a>
     </li>
@@ -476,7 +527,7 @@ function TelegramCard({ token, demo }: { token: string; demo: boolean }) {
           {tg.code && <p className="pt-tg-code">{formatCode(tg.code)}</p>}
         </>
       )}
-      <a className="sbtn sbtn-primary" href={demo ? botLink() : botLink(tg.linked ? null : tg.code)} target="_blank" rel="noreferrer">
+      <a className="sbtn sbtn-soft" href={demo ? botLink() : botLink(tg.linked ? null : tg.code)} target="_blank" rel="noreferrer">
         {tg.linked ? 'Открыть бота' : 'Подключить Telegram'}
       </a>
     </Card>
@@ -489,6 +540,7 @@ function LessonBody({ lesson }: { lesson: PortalLesson }) {
   return (
     <>
       {name && <div className="pt-lesson-title">{name}</div>}
+      {lesson.title && lesson.topics.length > 0 && <Topics topics={lesson.topics} />}
       {lesson.homework ? (
         <div>
           <div className="pt-label">Домашнее задание</div>
@@ -501,6 +553,17 @@ function LessonBody({ lesson }: { lesson: PortalLesson }) {
   )
 }
 
+/** Темы урока — чипы в цвете домена, как в CRM. */
+function Topics({ topics }: { topics: string[] }) {
+  return (
+    <span className="pt-topics">
+      {topics.map((t) => (
+        <SkillChip key={t} id={t} />
+      ))}
+    </span>
+  )
+}
+
 // --- Разделы -------------------------------------------------------------------------
 
 function HomeSection({ v }: { v: View }) {
@@ -509,19 +572,39 @@ function HomeSection({ v }: { v: View }) {
   const grammar = home.grammar ?? null
   const lesson = home.lessons[0]
   const left = home.target_score !== null && v.latest !== null ? Math.max(0, home.target_score - v.latest) : null
+  // одно следующее действие: первое несданное задание, иначе слова, иначе грамматика
+  const vocabNext = todo.length === 0 && Boolean(vocab) && !vocabDone
+  const grammarNext = todo.length === 0 && (!vocab || vocabDone) && !grammarDone
   return (
     <>
-      <Head title={home.student ? `${home.student}, привет!` : 'Привет!'} note="Что сделать сегодня и где ты сейчас." />
+      <Head title={home.student ? `${home.student}, привет!` : 'Привет!'} note={`${todayLine()} · что сделать сегодня и где ты сейчас`} />
       <Tiles>
         {v.examIn !== null && v.examIn >= 0 && (
-          <Tile value={v.examIn === 0 ? 'сегодня' : v.examIn} label={v.examIn === 0 ? 'экзамен' : `${pluralDays(v.examIn)} до экзамена`} />
+          <Tile
+            icon={CalendarClock}
+            tone={v.examIn <= EXAM_SOON_DAYS ? 'tone-amber' : 'tone-sky'}
+            value={v.examIn === 0 ? 'сегодня' : v.examIn}
+            label={v.examIn === 0 ? 'экзамен' : `${pluralDays(v.examIn)} до экзамена`}
+          />
         )}
-        {v.latest !== null && <Tile value={v.latest} label={home.scores.length ? 'последний балл' : 'стартовый балл'} />}
-        {home.target_score !== null && <Tile value={home.target_score} label="цель" />}
+        {v.latest !== null && (
+          <Tile icon={TrendingUp} tone="tone-violet" value={v.latest} label={home.scores.length ? 'последний балл' : 'стартовый балл'} />
+        )}
+        {home.target_score !== null && <Tile icon={Target} tone="tone-teal" value={home.target_score} label="цель" />}
         {left !== null ? (
-          <Tile value={left === 0 ? '✓' : `+${left}`} label={left === 0 ? 'цель достигнута' : 'осталось до цели'} />
+          <Tile
+            icon={left === 0 ? CircleCheck : Flag}
+            tone={left === 0 ? 'tone-green' : 'tone-pink'}
+            value={left === 0 ? '✓' : `+${left}`}
+            label={left === 0 ? 'цель достигнута' : 'осталось до цели'}
+          />
         ) : (
-          <Tile value={todo.length} label={plural(todo.length, 'задание ждёт', 'задания ждут', 'заданий ждут')} />
+          <Tile
+            icon={ClipboardList}
+            tone="tone-sky"
+            value={todo.length}
+            label={plural(todo.length, 'задание ждёт', 'задания ждут', 'заданий ждут')}
+          />
         )}
       </Tiles>
 
@@ -532,11 +615,11 @@ function HomeSection({ v }: { v: View }) {
               <p className="solve-muted">Новых заданий нет — всё сделано.</p>
             )}
             <ul className="pt-list">
-              {todo.slice(0, 4).map((a) => (
-                <TodoRow key={a.token} a={a} demo={v.demo} />
+              {todo.slice(0, 4).map((a, i) => (
+                <TodoRow key={a.token} a={a} demo={v.demo} emphasis={i === 0 ? 'primary' : 'soft'} />
               ))}
-              {vocab && <VocabRow vocab={vocab} done={vocabDone} />}
-              {grammar && <GrammarRow grammar={grammar} done={grammarDone} />}
+              {vocab && <VocabRow vocab={vocab} done={vocabDone} emphasis={vocabNext ? 'primary' : 'soft'} />}
+              {grammar && <GrammarRow grammar={grammar} done={grammarDone} emphasis={grammarNext ? 'primary' : 'soft'} />}
             </ul>
             {todo.length > 4 && (
               <a className="pt-more" href={v.link('homework')}>
@@ -571,8 +654,8 @@ function HomeworkSection({ v }: { v: View }) {
       <Card title="Нужно сделать" note={todo.length ? String(todo.length) : undefined}>
         {todo.length === 0 && <p className="solve-muted">Несданных заданий нет.</p>}
         <ul className="pt-list">
-          {todo.map((a) => (
-            <TodoRow key={a.token} a={a} demo={v.demo} />
+          {todo.map((a, i) => (
+            <TodoRow key={a.token} a={a} demo={v.demo} emphasis={i === 0 ? 'primary' : 'soft'} />
           ))}
         </ul>
       </Card>
@@ -597,8 +680,8 @@ function TestsSection({ v }: { v: View }) {
       {todo.length > 0 && (
         <Card title="Нужно пройти">
           <ul className="pt-list">
-            {todo.map((a) => (
-              <TodoRow key={a.token} a={a} demo={v.demo} />
+            {todo.map((a, i) => (
+              <TodoRow key={a.token} a={a} demo={v.demo} emphasis={i === 0 ? 'primary' : 'soft'} />
             ))}
           </ul>
         </Card>
@@ -638,16 +721,21 @@ function AnalyticsSection({ v }: { v: View }) {
       ) : (
         <>
           <Tiles>
-            <Tile value={`${Math.round((correct / total) * 100)}%`} label="верных ответов" />
-            <Tile value={total} label={plural(total, 'вопрос решён', 'вопроса решено', 'вопросов решено')} />
-            <Tile value={`${Math.round(time / total)} с`} label="в среднем на вопрос" />
+            <Tile icon={CircleCheck} tone="tone-teal" value={`${Math.round((correct / total) * 100)}%`} label="верных ответов" />
+            <Tile
+              icon={ListChecks}
+              tone="tone-sky"
+              value={total}
+              label={plural(total, 'вопрос решён', 'вопроса решено', 'вопросов решено')}
+            />
+            <Tile icon={Timer} tone="tone-violet" value={`${Math.round(time / total)} с`} label="в среднем на вопрос" />
           </Tiles>
           <Card title="Точность по навыкам" note="сверху — что подтянуть">
             <div className="pt-skills">
               {solved.map(({ id, name, st, acc }) => {
                 const level = st.total < MIN_SAMPLE ? 'few' : acc < WEAK_BELOW ? 'weak' : acc >= STRONG_FROM ? 'strong' : 'ok'
                 return (
-                  <div key={id} className={`pt-skill pt-skill-${level}`}>
+                  <div key={id} className={`pt-skill pt-skill-${level} ${skillTone(id)}`}>
                     <span className="pt-skill-name">{name}</span>
                     <span className="pt-bar" aria-hidden="true">
                       <span style={{ width: `${Math.round(acc * 100)}%` }} />
@@ -679,7 +767,7 @@ function homeworkStatus(lesson: PortalLesson, nextDate: string | null, assignmen
   if (given.length) {
     const sent = given.filter((a) => a.submitted_at).length
     if (sent === given.length) return { tone: 'ok', text: 'ДЗ сдано' }
-    if (sent > 0) return { tone: 'warn', text: `ДЗ: сдано ${sent} из ${given.length}` }
+    if (sent > 0) return { tone: 'part', text: `ДЗ: сдано ${sent} из ${given.length}` }
     return nextDate === null ? { tone: 'wait', text: 'ДЗ в работе' } : { tone: 'warn', text: 'ДЗ не сдано' }
   }
   return lesson.homework ? { tone: 'none', text: 'ДЗ задано' } : null
@@ -701,7 +789,10 @@ function LessonsSection({ v }: { v: View }) {
                 <span className="pt-lesson-n">{lessons_count - i}</span>
                 <div className="pt-row-main">
                   <div className="pt-row-title">{name}</div>
-                  <div className="pt-row-meta">{shortDate(l.date)}</div>
+                  <div className="pt-row-meta pt-row-meta-flex">
+                    {shortDate(l.date)}
+                    {l.title && l.topics.length > 0 && <Topics topics={l.topics} />}
+                  </div>
                 </div>
                 {hw && (
                   <span className={`pt-hw pt-hw-${hw.tone}`} title={l.homework || undefined}>
@@ -792,13 +883,18 @@ function VocabSection({ v }: { v: View }) {
       ) : (
         <>
           <Tiles>
-            <Tile value={vocab.due} label={plural(vocab.due, 'слово ждёт повторения', 'слова ждут повторения', 'слов ждут повторения')} />
-            <Tile value={vocab.started - vocab.known} label="в работе" />
-            <Tile value={vocab.known} label="выучено" />
+            <Tile
+              icon={RotateCcw}
+              tone="tone-amber"
+              value={vocab.due}
+              label={plural(vocab.due, 'слово ждёт повторения', 'слова ждут повторения', 'слов ждут повторения')}
+            />
+            <Tile icon={Layers} tone="tone-sky" value={vocab.started - vocab.known} label="в работе" />
+            <Tile icon={CircleCheck} tone="tone-green" value={vocab.known} label="выучено" />
           </Tiles>
           <Card title="Тренировка на сегодня">
             <ul className="pt-list">
-              <VocabRow vocab={vocab} done={v.vocabDone} />
+              <VocabRow vocab={vocab} done={v.vocabDone} emphasis="primary" />
             </ul>
             <p className="solve-muted pt-fine">
               Слова из вопросов, где ты ошибся, попадают в тренажёр сами. В разборе задания можно нажать на незнакомое слово — оно тоже
@@ -824,15 +920,17 @@ function GrammarSection({ v }: { v: View }) {
         <>
           <Tiles>
             <Tile
+              icon={RotateCcw}
+              tone="tone-amber"
               value={grammar.due}
               label={plural(grammar.due, 'правило ждёт повторения', 'правила ждут повторения', 'правил ждут повторения')}
             />
-            <Tile value={grammar.started - grammar.known} label="в работе" />
-            <Tile value={`${grammar.known}/${grammar.total}`} label="освоено" />
+            <Tile icon={Layers} tone="tone-sky" value={grammar.started - grammar.known} label="в работе" />
+            <Tile icon={CircleCheck} tone="tone-green" value={`${grammar.known}/${grammar.total}`} label="освоено" />
           </Tiles>
           <Card title="Тренировка на сегодня">
             <ul className="pt-list">
-              <GrammarRow grammar={grammar} done={v.grammarDone} />
+              <GrammarRow grammar={grammar} done={v.grammarDone} emphasis="primary" />
             </ul>
             <p className="solve-muted pt-fine">
               Каждый день — одно-два новых правила и повторение старых. Правило, в котором ошибся, вернётся в тот же день с другим
