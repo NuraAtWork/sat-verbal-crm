@@ -1,3 +1,4 @@
+import { BookOpen } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../supabase'
 import {
@@ -18,6 +19,7 @@ import {
 } from '../vocab'
 import { demoBackend } from './demo'
 import { PortalBack } from '../portal/PortalBack'
+import { SessionDone, Tile, TrainerHead } from './TrainerUi'
 import './vocab.css'
 
 // Тренер словаря для ученика: постоянная ссылка #/vocab/<token>, без входа.
@@ -25,6 +27,8 @@ import './vocab.css'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const wordsWord = (n: number) => plural(n, 'слово', 'слова', 'слов')
+/** Тон тренера словаря: Words in Context — домен Craft (docs/DESIGN.md, раздел 12) */
+const TONE = 'tone-violet'
 
 export function VocabApp({ token }: { token: string }) {
   const backend = useMemo<VocabBackend | null>(
@@ -198,24 +202,14 @@ function Vocab({ backend, demo }: { backend: VocabBackend; demo: boolean }) {
     const pct = summary.firstTotal ? Math.round((summary.firstCorrect / summary.firstTotal) * 100) : null
     return (
       <Shell>
-        <div className="solve-card vt-card">
-          <PortalBack />
-          <p className="vt-label">Сессия завершена</p>
-          <h1>Отлично поработали!</h1>
-          <div className="vt-tiles">
-            <Tile value={summary.words} label={wordsWord(summary.words)} />
-            <Tile value={summary.newWords} label={plural(summary.newWords, 'новое', 'новых', 'новых')} />
-            <Tile value={pct === null ? '—' : `${pct}%`} label="с первой попытки" />
-          </div>
-          {summary.mistakes.length > 0 && (
-            <p className="vt-mistakes">
-              <span className="solve-muted">Стоит повторить:</span> {summary.mistakes.join(', ')}
-            </p>
-          )}
-          <button className="sbtn sbtn-primary sbtn-big" onClick={reload}>
-            Готово
-          </button>
-        </div>
+        <SessionDone
+          tone={TONE}
+          count={<Tile kind="count" value={summary.words} label={wordsWord(summary.words)} />}
+          fresh={<Tile kind="fresh" value={summary.newWords} label={plural(summary.newWords, 'новое', 'новых', 'новых')} />}
+          pct={pct}
+          mistakes={summary.mistakes}
+          onDone={reload}
+        />
       </Shell>
     )
   }
@@ -224,15 +218,19 @@ function Vocab({ backend, demo }: { backend: VocabBackend; demo: boolean }) {
   const count = due.length + fresh.length
   return (
     <Shell>
-      <div className="solve-card vt-card">
+      <div className={`solve-card vt-card ${TONE}`}>
         <PortalBack />
-        <p className="solve-muted">{session.student ? `${session.student}, привет!` : 'Привет!'}</p>
-        <h1>Словарь{demo && ' · демо'}</h1>
+        <TrainerHead
+          icon={BookOpen}
+          greeting={session.student ? `${session.student}, привет!` : 'Привет!'}
+          title="Словарь"
+          demo={demo}
+        />
         <div className="vt-tiles">
-          <Tile value={due.length} label="повторить" />
-          <Tile value={fresh.length} label={plural(fresh.length, 'новое', 'новых', 'новых')} />
-          <Tile value={stats.streak} label={`${plural(stats.streak, 'день', 'дня', 'дней')} подряд`} />
-          <Tile value={`${stats.known}/${stats.total}`} label="выучено" />
+          <Tile kind="due" value={due.length} label="повторить" />
+          <Tile kind="fresh" value={fresh.length} label={plural(fresh.length, 'новое', 'новых', 'новых')} />
+          <Tile kind="streak" value={stats.streak} label={`${plural(stats.streak, 'день', 'дня', 'дней')} подряд`} />
+          <Tile kind="known" value={`${stats.known}/${stats.total}`} label="выучено" />
         </div>
         {count > 0 ? (
           <>
@@ -260,15 +258,6 @@ function Vocab({ backend, demo }: { backend: VocabBackend; demo: boolean }) {
         )}
       </div>
     </Shell>
-  )
-}
-
-function Tile({ value, label }: { value: number | string; label: string }) {
-  return (
-    <div className="vt-tile">
-      <span className="vt-tile-value">{value}</span>
-      <span className="vt-tile-label">{label}</span>
-    </div>
   )
 }
 
@@ -449,7 +438,7 @@ function Trainer(props: {
 
   const total = done + queue.length
   return (
-    <div className="vt">
+    <div className={`vt ${TONE}`}>
       <header className="vt-bar">
         <div className="vt-progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
           <div style={{ width: `${(done / total) * 100}%` }} />

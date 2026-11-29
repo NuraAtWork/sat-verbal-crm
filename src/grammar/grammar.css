@@ -48,6 +48,7 @@ h3.gr-rule-title {
   gap: 8px;
 }
 
+/* Примеры в правиле — нейтральные карточки: цвет только у полосы слева и значка ✓ / ✗ (docs/DESIGN.md, раздел 12) */
 .gr-examples li {
   display: flex;
   gap: 10px;
@@ -55,17 +56,16 @@ h3.gr-rule-title {
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid #e6e6eb;
-  background: #fcfcfd;
+  border-left-width: 3px;
+  background: #fff;
 }
 
 .gr-ex-ok {
-  border-color: #bfe3cf !important;
-  background: #f1faf5 !important;
+  border-left-color: #2a9558 !important;
 }
 
 .gr-ex-bad {
-  border-color: #f2c6c6 !important;
-  background: #fef5f5 !important;
+  border-left-color: #d93f3f !important;
 }
 
 .gr-ex-mark {
@@ -97,10 +97,11 @@ h3.gr-rule-title {
   color: #6e7180;
 }
 
+/* совет — в тоне тренера */
 .gr-tip {
   padding: 10px 12px;
-  border-left: 3px solid #5b5bd6;
-  background: #f6f6fe;
+  border-left: 3px solid var(--tone, #5b5bd6);
+  background: var(--tone-soft, #f6f6fe);
   border-radius: 0 8px 8px 0;
   color: #3c3f4a;
   font-size: 14px;
@@ -128,6 +129,11 @@ h3.gr-rule-title {
 .gr-fill-bad {
   color: #b42f2f;
   background: #fdecec;
+}
+
+/* Демо-панель — вспомогательная: без заливок фона */
+.gr-demo .vt-label {
+  color: #6e7180;
 }
 
 .gr-step {

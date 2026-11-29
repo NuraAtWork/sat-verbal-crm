@@ -304,6 +304,37 @@
   padding: 24px 16px 60px;
   --border: #e6e6eb;
   --radius: 12px;
+  /* Светлые тона CRM (docs/DESIGN.md) для классов .tone-* на страницах ученика:
+     тёмная тема репетитора в том же браузере сюда не протекает */
+  --c-violet: #6d5ef5;
+  --c-violet-soft: #efedff;
+  --c-violet-ink: #5143d6;
+  --c-sky: #0b84c6;
+  --c-sky-soft: #e4f3fc;
+  --c-sky-ink: #076a9f;
+  --c-teal: #0d8f7d;
+  --c-teal-soft: #e1f5f1;
+  --c-teal-ink: #0a7364;
+  --c-pink: #c93d8c;
+  --c-pink-soft: #fcebf4;
+  --c-pink-ink: #a83074;
+  --c-amber: #d98a00;
+  --c-amber-soft: #fff3dc;
+  --c-amber-ink: #8a5300;
+}
+
+/* Пробный тест — тон акцента (тесты — главные события) */
+.solve .tone-indigo {
+  --tone: #5b5bd6;
+  --tone-soft: #eeeefd;
+  --tone-ink: #4646b8;
+}
+
+/* Зелёный — «хорошо»: процент сданного задания, сильный навык, выучено */
+.solve .tone-green {
+  --tone: #2a9558;
+  --tone-soft: #e7f6ee;
+  --tone-ink: #1a7a4f;
 }
 
 .solve h1 {
