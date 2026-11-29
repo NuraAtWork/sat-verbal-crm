@@ -376,6 +376,18 @@
   background: #4c4cc4;
 }
 
+/* Мягкая кнопка: следующее после главного действие (одна залитая кнопка на экран, docs/DESIGN.md) */
+.sbtn-soft {
+  background: #eeeefd;
+  border-color: transparent;
+  color: #4646b8;
+  font-weight: 600;
+}
+
+.sbtn-soft:hover:not(:disabled) {
+  background: #e2e2fa;
+}
+
 .sbtn-big {
   height: 42px;
   padding: 0 28px;
