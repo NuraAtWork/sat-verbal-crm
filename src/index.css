@@ -4,11 +4,12 @@
    ========================================================================= */
 
 :root {
-  /* Палитра 60/30/10:
-     60% — спокойная основа (светлый фон с лёгким сиреневым оттенком, белые карточки);
-     30% — индиго бренда (боковая панель, иконки, плашки, активные элементы);
-     10% — тёплый янтарь только на главном действии («Начать урок») и метке активного раздела. */
-  --bg: #f5f5fa;
+  /* Палитра 60/30/10 — правила в docs/DESIGN.md:
+     60% — нейтральная основа: фон, боковая панель того же цвета, белые карточки;
+     30% — мягкие тона содержимого (иконки показателей, аватары, домены, срочность) — классы .tone-*;
+     10% — индиго --accent: одна залитая кнопка на экран, активный пункт, фокус. */
+  --bg: #f6f6fa;
+  --sidebar: #f6f6fa;
   --surface: #ffffff;
   --surface-2: #f8f8fc;
   --hover: #efeff7;
@@ -18,14 +19,6 @@
   --faint: #9a9cab;
   --border: #e4e4ee;
   --border-strong: #d2d2e0;
-
-  /* 30% — боковая панель */
-  --brand-deep: #24206b;
-  --brand-deeper: #1a174f;
-  /* 10% — тёплый акцент */
-  --cta: #ffb224;
-  --cta-hover: #ffc14f;
-  --on-cta: #1f1b4d;
 
   /* Цвета доменов SAT и аватаров: не путаются со статусами (зелёный/янтарь/красный) */
   --c-violet: #6d5ef5;
@@ -88,11 +81,7 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
   --bg: #0e0f11;
-  --brand-deep: #1c1a47;
-  --brand-deeper: #131232;
-  --cta: #ffc24d;
-  --cta-hover: #ffd075;
-  --on-cta: #17153a;
+  --sidebar: #0e0f11;
 
   --c-violet: #9d92ff;
   --c-violet-soft: #221f45;
@@ -224,23 +213,9 @@ svg.lucide {
   flex-direction: column;
   gap: 2px;
   padding: 14px 12px;
-  /* 30%: панель в цвете бренда. Переменные текста переопределены внутри неё,
-     поэтому вложенные элементы (тема, аккаунт, синхронизация) светлеют сами. */
-  background: linear-gradient(180deg, var(--brand-deep) 0%, var(--brand-deeper) 100%);
-  border-right: 1px solid var(--brand-deeper);
-  color-scheme: dark;
-  --text: #ffffff;
-  --text-2: rgba(255, 255, 255, 0.84);
-  --muted: rgba(255, 255, 255, 0.62);
-  --faint: rgba(255, 255, 255, 0.46);
-  --hover: rgba(255, 255, 255, 0.08);
-  --border: rgba(255, 255, 255, 0.12);
-  --border-strong: rgba(255, 255, 255, 0.2);
-  --accent-soft: rgba(255, 255, 255, 0.14);
-  --accent-ink: #ffffff;
-  --grey-soft: rgba(255, 255, 255, 0.1);
-  --focus: 0 0 0 3px rgba(255, 178, 36, 0.45);
-  color: var(--text);
+  /* Навигация — вспомогательная часть: цвет фона страницы, без заливок (docs/DESIGN.md) */
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
 }
 
 .brand {
@@ -306,10 +281,6 @@ svg.lucide {
   color: var(--text);
 }
 
-.nav a {
-  position: relative;
-}
-
 .nav a.active {
   background: var(--accent-soft);
   color: var(--accent-ink);
@@ -317,27 +288,6 @@ svg.lucide {
 
 .nav a.active svg {
   color: var(--accent);
-}
-
-/* В панели бренда: активный раздел — светлая подложка и янтарная метка слева (10%) */
-.sidebar .nav a.active svg {
-  color: var(--cta);
-}
-
-.sidebar .nav a.active::before {
-  content: '';
-  position: absolute;
-  left: -12px;
-  top: 7px;
-  bottom: 7px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--cta);
-}
-
-.sidebar .brand-mark {
-  background: var(--cta);
-  color: var(--on-cta);
 }
 
 .sidebar-foot {
@@ -405,10 +355,6 @@ svg.lucide {
   .is-collapsed .sync-local {
     justify-content: center;
     padding: 8px 0;
-  }
-
-  .is-collapsed .sidebar .nav a.active::before {
-    left: -10px;
   }
 
   .is-collapsed .account {
@@ -753,18 +699,19 @@ svg.lucide {
   color: var(--on-accent);
 }
 
-/* Главное действие — единственная крупная янтарная кнопка (10%) */
-.btn-cta {
-  background: var(--cta);
-  border-color: var(--cta);
-  color: var(--on-cta);
+/* Мягкая акцентная кнопка: заметна, но не спорит с залитой (одна залитая на экран) */
+.btn-soft {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent-ink);
+  box-shadow: none;
   font-weight: 600;
 }
 
-.btn-cta:hover {
-  background: var(--cta-hover);
-  border-color: var(--cta-hover);
-  color: var(--on-cta);
+.btn-soft:hover {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  border-color: transparent;
+  color: var(--accent-ink);
 }
 
 .btn-danger {
@@ -1005,6 +952,13 @@ button.chip.chip-on:hover {
   background: var(--accent-soft);
   border-color: transparent;
   color: var(--accent-ink);
+}
+
+/* Навык в цвете своего домена (SkillChip) */
+.chip[class*='tone-'] {
+  background: var(--tone-soft);
+  border-color: transparent;
+  color: var(--tone-ink);
 }
 
 .chip-off {
@@ -1743,8 +1697,7 @@ tr.clickable:hover td {
     gap: 6px;
     padding: 8px 12px;
     border-right: none;
-    border-bottom: 1px solid var(--brand-deeper);
-    background: var(--brand-deep);
+    border-bottom: 1px solid var(--border);
     overflow-x: auto;
   }
 
@@ -1776,10 +1729,6 @@ tr.clickable:hover td {
     white-space: nowrap;
   }
 
-  .sidebar .nav a.active::before {
-    display: none;
-  }
-
   .sidebar-foot {
     margin: 0 0 0 auto;
     padding: 0;
@@ -1808,6 +1757,11 @@ tr.clickable:hover td {
 
   .page-head h1 {
     font-size: 18px;
+  }
+
+  /* Кнопки шапки — отдельной строкой под заголовком, а не столбиком рядом */
+  .page-head {
+    flex-wrap: wrap;
   }
 }
 
@@ -2343,8 +2297,14 @@ button.badge:active,
 
 .qs-avatar[class*='tone-'],
 .person-avatar {
-  background: var(--tone-soft, var(--grey-soft));
+  /* Аватар заметнее, чем подложки иконок: люди — главное в CRM репетитора */
+  background: color-mix(in srgb, var(--tone, var(--muted)) 20%, var(--surface));
   color: var(--tone-ink, var(--text-2));
+}
+
+:root[data-theme='dark'] .qs-avatar[class*='tone-'],
+:root[data-theme='dark'] .person-avatar {
+  background: color-mix(in srgb, var(--tone, var(--muted)) 28%, var(--surface));
 }
 
 .qs-item.is-active .qs-avatar {
@@ -2368,7 +2328,87 @@ button.badge:active,
   border-radius: 50%;
   font-size: 11.5px;
   font-weight: 600;
+  letter-spacing: 0;
   flex: none;
+}
+
+.person-avatar.is-lg {
+  width: 40px;
+  height: 40px;
+  font-size: 15px;
+}
+
+/* Списки людей на Обзоре: аватар · имя и подробности · справа плашка или ссылка */
+.list.people li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.people-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.people-main > a {
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.people-main > a:hover {
+  color: var(--accent);
+}
+
+.people-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.list.people .doc-link {
+  margin: 0;
+}
+
+/* Срочность экзамена: ≤ 14 дней — тёплая плашка, дальше — нейтральная, прошедший — бледный текст */
+.exam-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--grey-soft);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.exam-pill[class*='tone-'] {
+  background: var(--tone-soft);
+  color: var(--tone-ink);
+}
+
+.exam-pill.is-past {
+  background: none;
+  padding: 0;
+  color: var(--faint);
+}
+
+/* Подзаголовок страницы под h1: дата и короткая сводка */
+.page-sub {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.page-sub::first-letter {
+  text-transform: uppercase;
 }
 
 .qs-name {

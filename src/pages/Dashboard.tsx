@@ -1,13 +1,23 @@
 import { BookOpenCheck, FileText, GraduationCap, Play, Plus, TrendingUp, Users, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useQuickStart } from '../quickStart'
-import { StatusBadge } from '../components/StatusBadge'
+import { Avatar } from '../components/Avatar'
+import { ExamPill } from '../components/ExamPill'
+import { SkillChip } from '../components/SkillChip'
 import { VocabOverview } from '../components/VocabOverview'
-import { addDays, describeExam, formatDate, today } from '../dates'
+import { addDays, formatDate, plural, today } from '../dates'
 import { demoDb } from '../demo'
-import { skillName } from '../sat'
 import { latestScore } from '../db'
 import { useStore } from '../useStore'
+
+/** «Доброе утро / день / вечер» и «воскресенье, 29 ноября» — Обзор встречает, а не отчитывается (docs/DESIGN.md). */
+function welcome(): { title: string; date: string } {
+  const now = new Date()
+  const h = now.getHours()
+  const title =
+    h >= 5 && h < 12 ? 'Доброе утро' : h >= 12 && h < 18 ? 'Добрый день' : h >= 18 && h < 23 ? 'Добрый вечер' : 'Доброй ночи'
+  return { title, date: now.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }) }
+}
 
 export function Dashboard() {
   const { db, dispatch, sync } = useStore()
@@ -18,6 +28,8 @@ export function Dashboard() {
   const active = db.students.filter((s) => s.status === 'active')
   const leads = db.students.filter((s) => s.status === 'lead')
   const lessonsThisWeek = db.lessons.filter((l) => l.date > weekAgo && l.date <= t)
+  const lessonsToday = db.lessons.filter((l) => l.date === t).length
+  const hello = welcome()
   const unpaid = db.lessons.filter((l) => !l.paid)
 
   const gains = db.students
@@ -66,12 +78,18 @@ export function Dashboard() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Обзор</h1>
+        <div>
+          <h1>{hello.title}</h1>
+          <p className="page-sub">
+            {hello.date}
+            {lessonsToday > 0 && ` · сегодня ${lessonsToday} ${plural(lessonsToday, 'урок', 'урока', 'уроков')}`}
+          </p>
+        </div>
         <div className="row">
           <Link className="btn" to="/students/new">
             <Plus size={16} aria-hidden="true" /> Ученик
           </Link>
-          <button className="btn btn-cta" onClick={() => openQuickStart()}>
+          <button className="btn btn-primary" onClick={() => openQuickStart()}>
             <Play size={15} aria-hidden="true" /> Начать урок
           </button>
         </div>
@@ -114,13 +132,15 @@ export function Dashboard() {
           {upcomingExams.length === 0 ? (
             <p className="muted">Нет запланированных экзаменов.</p>
           ) : (
-            <ul className="list">
+            <ul className="list people">
               {upcomingExams.map((s) => (
                 <li key={s.id}>
-                  <Link to={`/students/${s.id}`}>{s.name}</Link>
-                  <span className="muted">
-                    {describeExam(s.examDate)} · {formatDate(s.examDate)}
-                  </span>
+                  <Avatar id={s.id} name={s.name} />
+                  <div className="people-main">
+                    <Link to={`/students/${s.id}`}>{s.name}</Link>
+                    <span className="muted">{formatDate(s.examDate)}</span>
+                  </div>
+                  <ExamPill date={s.examDate} />
                 </li>
               ))}
             </ul>
@@ -132,17 +152,25 @@ export function Dashboard() {
           {recentLessons.length === 0 ? (
             <p className="muted">Уроков пока не было.</p>
           ) : (
-            <ul className="list">
+            <ul className="list people">
               {recentLessons.map((l) => (
                 <li key={l.id}>
-                  <Link to={`/students/${l.studentId}/lessons`}>{studentName(l.studentId)}</Link>
-                  <span className="muted">
-                    {formatDate(l.date)}
-                    {l.title ? ` · ${l.title}` : l.topics.length > 0 && ` · ${l.topics.map(skillName).join(', ')}`}
-                    <Link className="doc-link" to={`/lessons/${l.id}`} title="Документ урока" aria-label="Документ урока">
-                      <FileText size={14} aria-hidden="true" />
-                    </Link>
-                  </span>
+                  <Avatar id={l.studentId} name={studentName(l.studentId)} />
+                  <div className="people-main">
+                    <Link to={`/students/${l.studentId}/lessons`}>{studentName(l.studentId)}</Link>
+                    <span className="people-meta">
+                      <span className="muted">
+                        {formatDate(l.date)}
+                        {l.title && ` · ${l.title}`}
+                      </span>
+                      {l.topics.map((t) => (
+                        <SkillChip key={t} id={t} />
+                      ))}
+                    </span>
+                  </div>
+                  <Link className="doc-link" to={`/lessons/${l.id}`} title="Документ урока" aria-label="Документ урока">
+                    <FileText size={15} aria-hidden="true" />
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -155,13 +183,14 @@ export function Dashboard() {
       {leads.length > 0 && (
         <section className="card">
           <h2>Заявки</h2>
-          <ul className="list">
+          <ul className="list people">
             {leads.map((s) => (
               <li key={s.id}>
-                <Link to={`/students/${s.id}`}>{s.name}</Link>
-                <span className="muted">
-                  <StatusBadge status={s.status} /> {s.contact}
-                </span>
+                <Avatar id={s.id} name={s.name} />
+                <div className="people-main">
+                  <Link to={`/students/${s.id}`}>{s.name}</Link>
+                  <span className="muted">{s.contact || 'без контакта'}</span>
+                </div>
               </li>
             ))}
           </ul>
