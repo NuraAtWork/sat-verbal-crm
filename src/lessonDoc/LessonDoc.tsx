@@ -49,8 +49,9 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { formatDate, today } from '../dates'
 import { newId } from '../db'
+import { SkillChip } from '../components/SkillChip'
 import { useQuickStart } from '../quickStart'
-import { SKILLS, skillName } from '../sat'
+import { SKILLS } from '../sat'
 import type { Lesson, Material } from '../types'
 import { useStore } from '../useStore'
 import {
@@ -556,9 +557,7 @@ function DocEditor({ lesson }: { lesson: Lesson }) {
             {formatDate(meta.date)} · {meta.durationMin} мин
           </span>
           {meta.topics.map((t) => (
-            <span key={t} className="chip chip-on small">
-              {skillName(t)}
-            </span>
+            <SkillChip key={t} id={t} />
           ))}
           {meta.topics.length === 0 && (
             <button className="ld-link" onClick={() => setDetails(true)}>

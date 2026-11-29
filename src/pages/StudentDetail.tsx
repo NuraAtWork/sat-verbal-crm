@@ -5,13 +5,15 @@ import { StudentAssignments } from '../components/Assignments'
 import { useQuickStart } from '../quickStart'
 import { NextSets, SkillAnalyticsCard } from '../components/SkillAnalytics'
 import { ScoreChart } from '../components/ScoreChart'
+import { Avatar } from '../components/Avatar'
+import { SkillChip } from '../components/SkillChip'
 import { StatusBadge } from '../components/StatusBadge'
 import { StudentPortal } from '../components/StudentPortal'
 import { StudentGrammar } from '../components/StudentGrammar'
 import { StudentTelegram } from '../components/StudentTelegram'
 import { StudentVocab } from '../components/StudentVocab'
 import { describeExam, formatDate, today } from '../dates'
-import { DOMAINS, DOMAIN_TONE, SKILLS, parseScore, skillName } from '../sat'
+import { DOMAINS, DOMAIN_TONE, SKILLS, parseScore } from '../sat'
 import { lessonsOf, newId, scoresOf } from '../db'
 import { useSkillAnalytics } from '../useSkillAnalytics'
 import { useStore } from '../useStore'
@@ -63,6 +65,7 @@ export function StudentDetail() {
       </Link>
       <div className="page-head">
         <h1>
+          <Avatar id={student.id} name={student.name} size="lg" />
           {student.name} <StatusBadge status={student.status} />
         </h1>
         <Link className="btn" to={`${base}/edit`}>
@@ -216,9 +219,7 @@ function LastLesson({ lessons, studentId }: { lessons: Lesson[]; studentId: stri
           {last.topics.length > 0 && (
             <div className="chips">
               {last.topics.map((t) => (
-                <span key={t} className="chip chip-on small">
-                  {skillName(t)}
-                </span>
+                <SkillChip key={t} id={t} />
               ))}
             </div>
           )}
@@ -228,7 +229,7 @@ function LastLesson({ lessons, studentId }: { lessons: Lesson[]; studentId: stri
             </div>
           )}
           <div className="row">
-            <button className="btn btn-small btn-cta" onClick={() => startLesson(studentId)}>
+            <button className="btn btn-small btn-primary" onClick={() => startLesson(studentId)}>
               <Play size={13} aria-hidden="true" /> {last.date === today() ? 'Продолжить урок' : 'Начать урок'}
             </button>
             {last.date !== today() && (
@@ -242,7 +243,7 @@ function LastLesson({ lessons, studentId }: { lessons: Lesson[]; studentId: stri
         <div className="last-lesson">
           <p className="muted">Уроков пока не было.</p>
           <div className="row">
-            <button className="btn btn-small btn-cta" onClick={() => startLesson(studentId)}>
+            <button className="btn btn-small btn-primary" onClick={() => startLesson(studentId)}>
               <Play size={13} aria-hidden="true" /> Начать урок
             </button>
           </div>
@@ -380,7 +381,7 @@ function AddLessonForm({ student }: { student: Student }) {
   if (!open) {
     return (
       <div className="row">
-        <button className="btn btn-cta" onClick={() => startLesson(student.id)}>
+        <button className="btn btn-primary" onClick={() => startLesson(student.id)}>
           <Play size={15} aria-hidden="true" /> Начать урок
         </button>
         <button className="btn" onClick={() => setOpen(true)}>
@@ -508,9 +509,7 @@ function LessonList({ lessons }: { lessons: Lesson[] }) {
           {l.topics.length > 0 && (
             <div className="chips">
               {l.topics.map((t) => (
-                <span key={t} className="chip chip-on small">
-                  {skillName(t)}
-                </span>
+                <SkillChip key={t} id={t} />
               ))}
             </div>
           )}

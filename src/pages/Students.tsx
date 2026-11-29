@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { Plus, Users } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { StatusBadge } from '../components/StatusBadge'
-import { describeExam } from '../dates'
 import { STATUSES, STATUS_LABELS } from '../sat'
 import { latestScore } from '../db'
-import { avatarTone, initials } from '../quickStart'
+import { Avatar } from '../components/Avatar'
+import { ExamPill } from '../components/ExamPill'
 import { useStore } from '../useStore'
 import type { StudentStatus } from '../types'
 
@@ -86,9 +86,7 @@ export function Students() {
                 <tr key={s.id} className="clickable" onClick={() => navigate(`/students/${s.id}`)}>
                   <td>
                     <div className="person">
-                      <span className={`person-avatar ${avatarTone(s.id)}`} aria-hidden="true">
-                        {initials(s.name)}
-                      </span>
+                      <Avatar id={s.id} name={s.name} />
                       <div>
                         <strong>{s.name}</strong>
                         {s.contact && <div className="muted small">{s.contact}</div>}
@@ -101,7 +99,9 @@ export function Students() {
                   <td className="num">{s.baselineScore ?? '—'}</td>
                   <td className="num">{latestScore(db, s.id) ?? '—'}</td>
                   <td className="num">{s.targetScore ?? '—'}</td>
-                  <td>{describeExam(s.examDate)}</td>
+                  <td>
+                    <ExamPill date={s.examDate} />
+                  </td>
                   <td className="num">{lessonCount(s.id)}</td>
                 </tr>
               ))}

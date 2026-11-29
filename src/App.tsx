@@ -99,7 +99,7 @@ function CrmLayout() {
           </button>
         </div>
         <button
-          className="btn btn-cta quick-lesson"
+          className="btn btn-soft quick-lesson"
           onClick={() => openQuickStart()}
           aria-label="Начать урок"
           title={collapsed ? 'Начать урок' : 'Выбрать ученика и открыть документ урока'}

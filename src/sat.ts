@@ -51,6 +51,12 @@ export const SKILLS = DOMAINS.flatMap((d) =>
   d.skills.map((s) => ({ id: s.id as string, name: s.name as string, domainId: d.id as string })),
 )
 
+/** Тон навыка — по его домену; неизвестный навык — без тона. */
+export function skillTone(id: string): string {
+  const domainId = SKILLS.find((s) => s.id === id)?.domainId
+  return (domainId && DOMAIN_TONE[domainId]) || ''
+}
+
 export function skillName(id: string): string {
   return SKILLS.find((s) => s.id === id)?.name ?? id
 }
