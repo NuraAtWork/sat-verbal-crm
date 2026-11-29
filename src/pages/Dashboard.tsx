@@ -1,4 +1,4 @@
-import { FileText, GraduationCap, Play, Plus } from 'lucide-react'
+import { BookOpenCheck, FileText, GraduationCap, Play, Plus, TrendingUp, Users, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useQuickStart } from '../quickStart'
 import { StatusBadge } from '../components/StatusBadge'
@@ -71,26 +71,38 @@ export function Dashboard() {
           <Link className="btn" to="/students/new">
             <Plus size={16} aria-hidden="true" /> Ученик
           </Link>
-          <button className="btn btn-primary" onClick={() => openQuickStart()}>
+          <button className="btn btn-cta" onClick={() => openQuickStart()}>
             <Play size={15} aria-hidden="true" /> Начать урок
           </button>
         </div>
       </div>
 
       <div className="stats">
-        <div className="stat">
+        <div className="stat tone-violet">
+          <span className="stat-icon" aria-hidden="true">
+            <Users size={19} />
+          </span>
           <span className="stat-value">{active.length}</span>
           <span className="stat-label">Активные ученики</span>
         </div>
-        <div className="stat">
+        <div className="stat tone-sky">
+          <span className="stat-icon" aria-hidden="true">
+            <BookOpenCheck size={19} />
+          </span>
           <span className="stat-value">{lessonsThisWeek.length}</span>
           <span className="stat-label">Уроков за 7 дней</span>
         </div>
-        <div className="stat">
+        <div className="stat tone-teal">
+          <span className="stat-icon" aria-hidden="true">
+            <TrendingUp size={19} />
+          </span>
           <span className="stat-value">{avgGain === null ? '—' : `${avgGain > 0 ? '+' : ''}${avgGain}`}</span>
           <span className="stat-label">Средний прирост R&W</span>
         </div>
-        <div className="stat">
+        <div className="stat tone-amber">
+          <span className="stat-icon" aria-hidden="true">
+            <Wallet size={19} />
+          </span>
           <span className="stat-value">{unpaid.length}</span>
           <span className="stat-label">Неоплаченные уроки</span>
         </div>

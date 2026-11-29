@@ -39,6 +39,14 @@ export const DOMAINS = [
   },
 ] as const
 
+/** Цвет домена (класс тона из index.css): один и тот же во всех списках навыков. */
+export const DOMAIN_TONE: Record<string, string> = {
+  craft: 'tone-violet',
+  info: 'tone-sky',
+  conventions: 'tone-teal',
+  expression: 'tone-pink',
+}
+
 export const SKILLS = DOMAINS.flatMap((d) =>
   d.skills.map((s) => ({ id: s.id as string, name: s.name as string, domainId: d.id as string })),
 )

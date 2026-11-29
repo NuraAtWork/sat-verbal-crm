@@ -5,7 +5,7 @@ import { formatDate, today } from '../dates'
 import { newId } from '../db'
 import { STATUS_LABELS } from '../sat'
 import type { Lesson, Student } from '../types'
-import { QuickStartContext, initials, type PickOptions } from '../quickStart'
+import { QuickStartContext, avatarTone, initials, type PickOptions } from '../quickStart'
 import { useStore } from '../useStore'
 
 const STATUS_ORDER: Record<Student['status'], number> = { active: 0, lead: 1, paused: 2, finished: 3 }
@@ -160,7 +160,7 @@ function QuickStartDialog({ title, hint, onClose, onPick }: DialogProps) {
                     onMouseEnter={() => setActive(i)}
                     onClick={() => onPick(s.id)}
                   >
-                    <span className="qs-avatar" aria-hidden="true">
+                    <span className={`qs-avatar ${avatarTone(s.id)}`} aria-hidden="true">
                       {initials(s.name)}
                     </span>
                     <span className="qs-name">{s.name}</span>
