@@ -19,9 +19,10 @@
   overflow: hidden;
 }
 
+/* полоска прогресса — в тоне тренера (класс .tone-* на .vt), docs/DESIGN.md, раздел 12 */
 .vt-progress > div {
   height: 100%;
-  background: #5b5bd6;
+  background: var(--tone, #5b5bd6);
   border-radius: 4px;
   transition: width 0.25s ease;
 }
@@ -95,9 +96,10 @@
   color: #1a7a4f;
 }
 
+/* отрицательный оттенок — розовый: красный в тренере значит только «неверный ответ» */
 .vt-tone-negative {
-  background: #fdecec;
-  color: #b42f2f;
+  background: #fcebf4;
+  color: #a83074;
 }
 
 .vt-def {
@@ -203,7 +205,7 @@
 
 .vt-opt-bad {
   border-color: #d93f3f;
-  background: #fdecec;
+  background: #fef6f6;
 }
 
 .vt-opt-bad .vt-opt-n {
@@ -285,8 +287,9 @@
   margin-top: 8px;
 }
 
+/* разбор ответа — нейтральный блок: цвет только у полосы слева и заголовка (без больших заливок) */
 .vt-feedback-ok {
-  background: #f1faf5;
+  background: #f8f8fb;
   border-color: #1f8a5b;
 }
 
@@ -295,7 +298,7 @@
 }
 
 .vt-feedback-bad {
-  background: #fef5f5;
+  background: #f8f8fb;
   border-color: #d93f3f;
 }
 
@@ -315,18 +318,33 @@
 }
 
 .vt-tile {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 1px;
   padding: 12px 14px;
   border: 1px solid #e6e6eb;
   border-radius: 10px;
-  background: #fcfcfd;
+  background: #fff;
+}
+
+/* иконка плитки в своём тоне (как плитки кабинета) */
+.vt-tile-icon {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--tone-soft, #eeeefd);
+  color: var(--tone, #5b5bd6);
 }
 
 .vt-tile-value {
   font-size: 22px;
   font-weight: 650;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
   color: #111318;
 }
@@ -338,6 +356,90 @@
 
 .vt-hint {
   font-size: 13.5px;
+}
+
+/* Шапка стартового экрана и итога: иконка тренера в его тоне */
+.vt-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.vt-hero-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--tone-soft, #eeeefd);
+  color: var(--tone, #5b5bd6);
+}
+
+.vt-hero-text > * {
+  margin: 0;
+}
+
+.vt-hero-hi {
+  color: #6e7180;
+  font-size: 13.5px;
+}
+
+.vt-demo {
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f1f4;
+  color: #6e7180;
+  font-size: 12px;
+  font-weight: 500;
+  vertical-align: 4px;
+}
+
+/* Итог сессии: что стоит повторить — тёплыми чипами */
+.vt-again {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vt-again > p {
+  margin: 0;
+}
+
+.vt-again-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vt-again-chip {
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: #fff3dc;
+  color: #8a5300;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+@media (max-width: 560px) {
+  .vt-tile {
+    column-gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .vt-tile-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+
+  .vt-hero-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
 }
 
 /* ===== Слово по клику в разборе задания (страница ученика) ===== */

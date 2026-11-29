@@ -1,3 +1,4 @@
+import { SpellCheck } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../supabase'
 import {
@@ -16,6 +17,7 @@ import {
 import { plural } from '../vocab'
 import { PortalBack } from '../portal/PortalBack'
 import { GrammarStatsView } from '../components/StudentGrammar'
+import { SessionDone, Tile, TrainerHead } from '../vocab/TrainerUi'
 import { fastForwardGrammarDemo, grammarDemoBackend, grammarDemoStats, resetGrammarDemo } from './demo'
 import '../vocab/vocab.css'
 import './grammar.css'
@@ -25,6 +27,8 @@ import './grammar.css'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const rulesWord = (n: number) => plural(n, 'правило', 'правила', 'правил')
+/** Тон тренера грамматики: домен Standard English Conventions (docs/DESIGN.md, раздел 12) */
+const TONE = 'tone-teal'
 const SAT_STEM = 'Which choice completes the text so that it conforms to the conventions of Standard English?'
 
 export function GrammarApp({ token }: { token: string }) {
@@ -218,24 +222,14 @@ function Grammar({ backend, demo }: { backend: GrammarBackend; demo: boolean }) 
     const pct = summary.firstTotal ? Math.round((summary.firstCorrect / summary.firstTotal) * 100) : null
     return (
       <Shell>
-        <div className="solve-card vt-card">
-          <PortalBack />
-          <p className="vt-label">Сессия завершена</p>
-          <h1>Отлично поработали!</h1>
-          <div className="vt-tiles">
-            <Tile value={summary.rules} label={rulesWord(summary.rules)} />
-            <Tile value={summary.newRules} label={plural(summary.newRules, 'новое', 'новых', 'новых')} />
-            <Tile value={pct === null ? '—' : `${pct}%`} label="с первой попытки" />
-          </div>
-          {summary.mistakes.length > 0 && (
-            <p className="vt-mistakes">
-              <span className="solve-muted">Стоит повторить:</span> {summary.mistakes.join('; ')}
-            </p>
-          )}
-          <button className="sbtn sbtn-primary sbtn-big" onClick={reload}>
-            Готово
-          </button>
-        </div>
+        <SessionDone
+          tone={TONE}
+          count={<Tile kind="count" value={summary.rules} label={rulesWord(summary.rules)} />}
+          fresh={<Tile kind="fresh" value={summary.newRules} label={plural(summary.newRules, 'новое', 'новых', 'новых')} />}
+          pct={pct}
+          mistakes={summary.mistakes}
+          onDone={reload}
+        />
       </Shell>
     )
   }
@@ -244,15 +238,19 @@ function Grammar({ backend, demo }: { backend: GrammarBackend; demo: boolean }) 
   const count = due.length + fresh.length
   return (
     <Shell>
-      <div className="solve-card vt-card">
+      <div className={`solve-card vt-card ${TONE}`}>
         <PortalBack />
-        <p className="solve-muted">{session.student ? `${session.student}, привет!` : 'Привет!'}</p>
-        <h1>Грамматика{demo && ' · демо'}</h1>
+        <TrainerHead
+          icon={SpellCheck}
+          greeting={session.student ? `${session.student}, привет!` : 'Привет!'}
+          title="Грамматика"
+          demo={demo}
+        />
         <div className="vt-tiles">
-          <Tile value={due.length} label="повторить" />
-          <Tile value={fresh.length} label={plural(fresh.length, 'новое правило', 'новых правила', 'новых правил')} />
-          <Tile value={stats.streak} label={`${plural(stats.streak, 'день', 'дня', 'дней')} подряд`} />
-          <Tile value={`${stats.known}/${stats.total}`} label="освоено" />
+          <Tile kind="due" value={due.length} label="повторить" />
+          <Tile kind="fresh" value={fresh.length} label={plural(fresh.length, 'новое правило', 'новых правила', 'новых правил')} />
+          <Tile kind="streak" value={stats.streak} label={`${plural(stats.streak, 'день', 'дня', 'дней')} подряд`} />
+          <Tile kind="known" value={`${stats.known}/${stats.total}`} label="освоено" />
         </div>
         {count > 0 ? (
           <>
@@ -300,7 +298,7 @@ function DemoPanel({ onChange }: { onChange: () => void }) {
       </p>
       <div className="gr-fb-actions">
         <button
-          className="sbtn sbtn-primary"
+          className="sbtn sbtn-soft"
           onClick={() => {
             fastForwardGrammarDemo()
             onChange()
@@ -326,15 +324,6 @@ function DemoPanel({ onChange }: { onChange: () => void }) {
           <GrammarStatsView stats={stats} newPerDay={3} />
         )}
       </details>
-    </div>
-  )
-}
-
-function Tile({ value, label }: { value: number | string; label: string }) {
-  return (
-    <div className="vt-tile">
-      <span className="vt-tile-value">{value}</span>
-      <span className="vt-tile-label">{label}</span>
     </div>
   )
 }
@@ -517,7 +506,7 @@ function Trainer(props: { backend: GrammarBackend; initial: Entry[]; used: Used;
 
   const total = done + queue.length
   return (
-    <div className="vt">
+    <div className={`vt ${TONE}`}>
       <header className="vt-bar">
         <div className="vt-progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
           <div style={{ width: `${(done / total) * 100}%` }} />
