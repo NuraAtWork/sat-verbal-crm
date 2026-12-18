@@ -8,6 +8,7 @@ import { useStore } from '../useStore'
 /** Какой тренер помогает с навыком и где его включить. */
 const TRAINERS: Record<string, { name: string; where: string }> = {
   boundaries: { name: 'Тренер грамматики', where: 'блок «Грамматика» в карточке ученика' },
+  transitions: { name: 'Тренер грамматики (группы связок)', where: 'блок «Грамматика» в карточке ученика, навык Transitions' },
   'words-in-context': { name: 'Тренер словаря', where: 'блок «Словарь» в карточке ученика' },
 }
 

@@ -911,7 +911,7 @@ function GrammarSection({ v }: { v: View }) {
   const grammar = v.home.grammar ?? null
   return (
     <>
-      <Head title="Грамматика" note="Тренажёр правил Standard English Conventions: сейчас — Boundaries (знаки на границах)." />
+      <Head title="Грамматика" note="Тренажёр правил: Boundaries (знаки на границах) и Transitions (слова-связки)." />
       {!grammar ? (
         <Card>
           <p className="solve-muted">Тренажёр грамматики пока не включён — попроси преподавателя его открыть.</p>
