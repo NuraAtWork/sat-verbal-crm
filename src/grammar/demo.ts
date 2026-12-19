@@ -9,8 +9,9 @@ import {
 } from '../grammar'
 import { dayStart } from '../vocab'
 
-// Демо тренера грамматики (#/grammar/demo): три правила Boundaries с собственными примерами,
-// прогресс хранится в этом браузере. Основной набор правил лежит в базе, не в репозитории.
+// Демо тренера грамматики (#/grammar/demo): три правила Boundaries и три группы связок Transitions
+// с собственными примерами, прогресс хранится в этом браузере. Основной набор правил лежит в базе,
+// не в репозитории.
 
 const RULES: GrammarRule[] = [
   {
@@ -222,6 +223,210 @@ const RULES: GrammarRule[] = [
       },
     ],
   },
+  {
+    id: 'demo-tr-cause',
+    skill: 'transitions',
+    rank: 1,
+    title: 'Следствие: therefore, thus, as a result',
+    summary:
+      'Если текст после пропуска — **вывод** или **результат** того, что сказано до него, ставят **therefore / thus / hence / consequently / as a result / accordingly**.',
+    body:
+      'Проверка: вставь между частями «поэтому» — «A. Поэтому B». Звучит естественно — это следствие.\n\nГлавная ловушка — направление. Если B случилось **несмотря на** A, нужна связка «и всё же» (nevertheless, still), а не therefore. Вторая — пример: for example подходит, только если B — частный случай A, а не его результат.',
+    examples: [
+      { text: 'The bridge was closed for repairs. **Therefore,** commuters took the ferry.', ok: true, note: 'мост закрыт → поэтому паром' },
+      { text: 'The museum cut its opening hours. **As a result,** fewer school groups visited.', ok: true },
+      { text: 'The bridge was closed for repairs. **Nevertheless,** commuters took the ferry.', ok: false, note: 'паром — ожидаемый результат, а не «вопреки»' },
+      { text: 'The factory installed new filters. **For example,** the river downstream became cleaner.', ok: false, note: 'чистая река — результат, а не пример' },
+    ],
+    tip: 'Скажи про себя: «A, и поэтому B». Логично — следствие. Хочется сказать «A, но всё равно B» — это группа «вопреки».',
+    items: [
+      {
+        id: 't1',
+        level: 1,
+        text: 'Glass frogs have almost transparent skin on their bellies. ____ researchers can watch the frogs’ hearts beating without any special equipment.',
+        answer: 0,
+        options: [
+          { text: 'As a result,', why: 'Верно: прозрачная кожа — причина, видно сердце — следствие.' },
+          { text: 'Nevertheless,', why: 'Видно сердце не вопреки прозрачной коже, а благодаря ей.', trap: 'tr-direction' },
+          { text: 'For example,', why: 'Это не частный случай прозрачной кожи, а её результат.', trap: 'tr-example' },
+          { text: 'Similarly,', why: 'Похожего случая здесь нет — речь об одной и той же лягушке.', trap: 'tr-similar' },
+        ],
+      },
+      {
+        id: 't2',
+        level: 2,
+        text: 'The city replaced its diesel buses with electric ones in 2021. Air sensors along the main bus routes soon recorded far lower levels of soot; ____ the council voted to extend the program to school buses.',
+        answer: 0,
+        options: [
+          { text: 'accordingly,', why: 'Верно: данные датчиков — причина решения совета.' },
+          { text: 'in contrast,', why: 'Решение совета продолжает успех программы, а не противоречит ему.', trap: 'tr-false-turn' },
+          { text: 'for instance,', why: 'Голосование — не пример снижения сажи.', trap: 'tr-example' },
+          { text: 'previously,', why: 'Совет голосовал после замеров, а не раньше; и связь здесь логическая.', trap: 'tr-time' },
+        ],
+      },
+      {
+        id: 't3',
+        level: 2,
+        text: 'Most moss species need constant moisture to reproduce, since their sperm cells must swim through water to reach an egg. ____ mosses are rare in deserts and grow mainly in shaded, damp places.',
+        answer: 0,
+        options: [
+          { text: 'Hence,', why: 'Верно: нужна влага → поэтому мхи растут во влажных местах.' },
+          { text: 'For example,', why: 'Редкость мхов в пустыне — следствие, а не пример.', trap: 'tr-example' },
+          { text: 'For instance,', why: 'То же, что for example: оба варианта неверны вместе.', trap: 'tr-example' },
+          { text: 'However,', why: 'Противоречия нет: вторая часть вытекает из первой.', trap: 'tr-false-turn' },
+        ],
+      },
+      {
+        id: 't4',
+        level: 3,
+        text: 'Early telescopes bent different colors of light by slightly different amounts, so stars appeared surrounded by faint rainbow halos. Isaac Newton concluded that lenses could never fully solve this problem; ____ he designed a telescope that gathered light with a curved mirror instead.',
+        answer: 0,
+        options: [
+          { text: 'consequently,', why: 'Верно: вывод Ньютона о линзах — причина, зеркальный телескоп — следствие.' },
+          { text: 'nevertheless,', why: 'Ньютон построил зеркальный телескоп не вопреки своему выводу, а из-за него.', trap: 'tr-direction' },
+          { text: 'in other words,', why: 'Вторая часть не пересказывает первую — в ней новое действие.', trap: 'tr-detail' },
+          { text: 'similarly,', why: 'Это не похожий случай, а решение той же проблемы.', trap: 'tr-similar' },
+        ],
+        note: 'Слово instead в конце относится к зеркалу вместо линз и связь между частями не задаёт: вывод → решение, то есть следствие.',
+      },
+    ],
+  },
+  {
+    id: 'demo-tr-despite',
+    skill: 'transitions',
+    rank: 2,
+    title: 'Вопреки ожиданию: nevertheless, still, even so',
+    summary:
+      'Если после пропуска идёт то, чего **не ждёшь** после сказанного, — «и всё же», — ставят **nevertheless / nonetheless / still / even so / that said / regardless**.',
+    body:
+      'Проверка: вставь «но всё равно» — «A. Но всё равно B». Если B спорит с ожиданием, которое создаёт A, это «вопреки».\n\nГлавная ловушка — обратная: выбрать therefore там, где B не следует из A, а идёт против. Вторая — увидеть поворот там, где его нет: если B подтверждает A, нужен indeed или in fact, а не nevertheless.',
+    examples: [
+      { text: 'The trail was steep and muddy. **Nevertheless,** the hikers reached the summit by noon.', ok: true, note: 'грязь мешала — но всё равно дошли' },
+      { text: 'The theory has never been tested directly. **Still,** most physicists accept it.', ok: true },
+      { text: 'The trail was steep and muddy. **Therefore,** the hikers reached the summit by noon.', ok: false, note: 'крутая тропа — не причина дойти быстро' },
+      { text: 'The theory has never been tested directly. **For instance,** most physicists accept it.', ok: false, note: 'это не пример непроверенности' },
+    ],
+    tip: '«A, но всё равно B» — вопреки. «A, поэтому B» — следствие. Подставь оба и послушай, какое звучит честно.',
+    items: [
+      {
+        id: 't5',
+        level: 1,
+        text: 'The violinist had injured her wrist only two weeks before the competition. ____ she performed the entire program and won first prize.',
+        answer: 0,
+        options: [
+          { text: 'Nevertheless,', why: 'Верно: травма мешала, но она всё равно выступила и победила.' },
+          { text: 'Therefore,', why: 'Травма — не причина победы.', trap: 'tr-direction' },
+          { text: 'For example,', why: 'Победа — не пример травмы.', trap: 'tr-example' },
+          { text: 'Likewise,', why: 'Похожего случая нет.', trap: 'tr-similar' },
+        ],
+      },
+      {
+        id: 't6',
+        level: 2,
+        text: 'Fossil evidence suggests that the giant ground sloth weighed as much as an elephant and could reach leaves six meters off the ground. ____ some paleontologists argue that the animal spent most of its time feeding on low grasses.',
+        answer: 0,
+        options: [
+          { text: 'Even so,', why: 'Верно: мог дотянуться высоко — и всё же, по мнению части учёных, ел низкую траву.' },
+          { text: 'Thus,', why: 'Низкая трава не следует из того, что ленивец доставал до высоких веток.', trap: 'tr-direction' },
+          { text: 'Consequently,', why: 'То же, что thus, — два синонима, оба неверны.', trap: 'tr-direction' },
+          { text: 'In particular,', why: 'Трава — не уточнение высоких веток, а противоположное.', trap: 'tr-detail' },
+        ],
+      },
+      {
+        id: 't7',
+        level: 2,
+        text: 'Translating poetry often means losing a poem’s rhymes and rhythm; ____ many readers know the works of Homer and Rumi only through translation.',
+        answer: 0,
+        options: [
+          { text: 'still,', why: 'Верно: перевод теряет рифму — и всё же многие знают эти стихи только по переводам.' },
+          { text: 'as a result,', why: 'Потеря рифмы — не причина читать переводы.', trap: 'tr-direction' },
+          { text: 'that is,', why: 'Вторая часть не пересказывает первую.', trap: 'tr-detail' },
+          { text: 'to that end,', why: 'До пропуска нет цели, ради которой что-то сделали.', trap: 'tr-unsupported' },
+        ],
+      },
+      {
+        id: 't8',
+        level: 3,
+        text: 'Bird species living on remote islands often lose some of their ability to fly, since they have few predators to escape. One island hawk, a strong and agile flier, at first appeared to be an exception to this pattern. ____ when researchers measured its wing bones, they found them lighter and shorter than those of its mainland relatives.',
+        answer: 0,
+        options: [
+          { text: 'That said,', why: 'Верно: «казался исключением» — и всё же кости говорят, что ястреб подчиняется общему правилу.' },
+          { text: 'Indeed,', why: 'Indeed подтвердил бы «исключение», а замеры говорят обратное.', trap: 'tr-missed-turn' },
+          { text: 'Therefore,', why: 'Короткие кости не следуют из того, что ястреб казался исключением.', trap: 'tr-direction' },
+          { text: 'For instance,', why: 'Замеры — не пример «исключения».', trap: 'tr-example' },
+        ],
+        note: 'Смотри на слова «at first appeared»: «сначала казалось» почти всегда готовит поворот.',
+      },
+    ],
+  },
+  {
+    id: 'demo-tr-example',
+    skill: 'transitions',
+    rank: 3,
+    title: 'Пример: for example, for instance',
+    summary:
+      '**For example / for instance** ставят, только если текст после пропуска — **частный случай** общей мысли, сказанной до него.',
+    body:
+      'Проверка — общее и частное. До пропуска должно быть утверждение о многих (многие насекомые, некоторые города), после — один конкретный случай этого утверждения.\n\nFor example — самая частая приманка в вариантах SAT. Если после пропуска результат — это следствие; если то же самое конкретнее — уточнение (specifically); если новый факт того же ряда — добавление (in addition).',
+    examples: [
+      { text: 'Many insects use sound to find mates. **For example,** male crickets rub their wings together to attract females.', ok: true, note: 'сверчки — один случай «многих насекомых»' },
+      { text: 'Some metals are surprisingly soft. **For instance,** sodium can be cut with an ordinary knife.', ok: true },
+      { text: 'The factory installed new filters. **For example,** the river downstream became cleaner.', ok: false, note: 'результат, а не пример: нужен as a result' },
+      { text: 'The recipe calls for one unusual ingredient. **For example,** it uses a spoonful of black tea.', ok: false, note: 'ингредиент один — это уточнение (specifically)' },
+    ],
+    tip: 'Спроси: «это один из многих случаев того, что сказано выше?» Да — for example. То же самое, но точнее — specifically. Результат — therefore.',
+    items: [
+      {
+        id: 't9',
+        level: 1,
+        text: 'Some plants protect themselves by producing chemicals that taste bitter to animals. ____ the leaves of the foxglove contain compounds that most grazing animals avoid.',
+        answer: 0,
+        options: [
+          { text: 'For example,', why: 'Верно: наперстянка — один из случаев «некоторых растений».' },
+          { text: 'However,', why: 'Противоречия нет: вторая часть подтверждает первую.', trap: 'tr-false-turn' },
+          { text: 'As a result,', why: 'Листья наперстянки — не следствие общей мысли, а её случай.', trap: 'tr-unsupported' },
+          { text: 'Finally,', why: 'Это не последний шаг во времени.', trap: 'tr-time' },
+        ],
+      },
+      {
+        id: 't10',
+        level: 2,
+        text: 'Several ancient cultures tracked the movements of Venus with remarkable accuracy. ____ Maya astronomers recorded the planet’s cycle in a table that predicted its appearances for more than a century.',
+        answer: 0,
+        options: [
+          { text: 'For instance,', why: 'Верно: майя — одна из «нескольких древних культур».' },
+          { text: 'Nonetheless,', why: 'Таблица майя не идёт вопреки сказанному — она его подтверждает.', trap: 'tr-false-turn' },
+          { text: 'In other words,', why: 'Это не пересказ: появился конкретный народ и таблица.', trap: 'tr-detail' },
+          { text: 'Similarly,', why: 'Similarly нужен для второго похожего случая, а здесь первый пример общей мысли.', trap: 'tr-similar' },
+        ],
+      },
+      {
+        id: 't11',
+        level: 2,
+        text: 'Urban heat islands form because pavement and rooftops absorb more sunlight than soil and plants do. Some cities have begun to fight the effect with lighter surfaces. ____ Los Angeles has coated dozens of streets with a gray reflective sealant.',
+        answer: 0,
+        options: [
+          { text: 'For example,', why: 'Верно: Лос-Анджелес — один из «некоторых городов».' },
+          { text: 'Still,', why: 'Покрытие улиц продолжает мысль о борьбе с жарой, поворота нет.', trap: 'tr-false-turn' },
+          { text: 'Previously,', why: 'Связь логическая, а не по времени.', trap: 'tr-time' },
+          { text: 'In conclusion,', why: 'Один город — не итог всего сказанного.', trap: 'tr-unsupported' },
+        ],
+        note: 'Пример относится ко второму предложению («некоторые города»), а не к первому.',
+      },
+      {
+        id: 't12',
+        level: 3,
+        text: 'Many deep-sea animals produce their own light, but they use it for very different purposes. ____ the anglerfish dangles a glowing lure in front of its mouth to attract prey, while some shrimp release clouds of glowing fluid to confuse predators.',
+        answer: 0,
+        options: [
+          { text: 'For instance,', why: 'Верно: рыба-удильщик и креветки — примеры «разных целей».' },
+          { text: 'However,', why: 'Противопоставление (while) — внутри второго предложения, а между предложениями связь — пример.', trap: 'tr-false-turn' },
+          { text: 'Similarly,', why: 'Это не новый похожий случай, а иллюстрация сказанного.', trap: 'tr-similar' },
+          { text: 'Consequently,', why: 'Приманка удильщика — не следствие того, что животные светятся.', trap: 'tr-unsupported' },
+        ],
+      },
+    ],
+  },
 ]
 
 interface Progress {
@@ -282,7 +487,12 @@ export const grammarDemoBackend: GrammarBackend = {
       const p = s.progress[rule.id]
       return p && p.due <= now ? [{ ...rule, stage: p.stage, reps: p.reps, recent: s.recent[rule.id] ?? [] }] : []
     })
-    const fresh = RULES.filter((rule) => !s.progress[rule.id]).slice(0, Math.max(0, NEW_PER_DAY - introduced))
+    // новые правила — навыки по очереди, как в grammar_session
+    const pending = RULES.filter((rule) => !s.progress[rule.id])
+    const order = (r: GrammarRule) => pending.filter((x) => x.skill === r.skill).indexOf(r)
+    const fresh = [...pending]
+      .sort((a, b) => order(a) - order(b) || a.skill.localeCompare(b.skill))
+      .slice(0, Math.max(0, NEW_PER_DAY - introduced))
     const days = new Set(s.log.filter((e) => e.exercise !== 'intro').map((e) => isoDay(e.t)))
     let streak = 0
     for (let d = days.has(isoDay(now)) ? now : now - DAY; days.has(isoDay(d)); d -= DAY) streak++
@@ -352,7 +562,10 @@ export function fastForwardGrammarDemo() {
     s.progress[rule.id] = { stage: stages[i % stages.length], reps: 4 + i, lapses: i === 0 ? 2 : i, due: now - HOUR, introduced: now - 7 * DAY }
   })
   // история: несколько ответов в день за прошедшую неделю, с типичными ошибками
-  const traps = ['comma-splice', 'unpaired', 'comma-splice', 'false-insert', 'adverb-comma', 'run-on']
+  const traps: Record<string, string[]> = {
+    boundaries: ['comma-splice', 'unpaired', 'comma-splice', 'false-insert', 'adverb-comma', 'run-on'],
+    transitions: ['tr-direction', 'tr-example', 'tr-false-turn', 'tr-direction', 'tr-word', 'tr-similar'],
+  }
   for (let d = 7; d >= 1; d--) {
     if (d === 4) continue // один пропущенный день
     RULES.forEach((rule, i) => {
@@ -364,7 +577,7 @@ export function fastForwardGrammarDemo() {
         rule: rule.id,
         exercise: d >= 6 ? 'cued' : 'sat',
         correct,
-        ...(!correct && { trap: traps[(d + i) % traps.length] }),
+        ...(!correct && { trap: traps[rule.skill][(d + i) % traps[rule.skill].length] }),
         ...(d < 6 && { structureOk: (d + i) % 4 !== 0 }),
         ms: 25_000,
       })
@@ -395,6 +608,15 @@ export function grammarDemoStats(): GrammarStats {
   const traps = new Map<string, number>()
   for (const e of s.log) if (e.t >= since30 && e.trap) traps.set(e.trap, (traps.get(e.trap) ?? 0) + 1)
   const structure = s.log.filter((e) => e.t >= since30 && e.structureOk !== undefined)
+  const skillOf = new Map(RULES.map((r) => [r.id, r.skill]))
+  const steps = new Map<string, { skill: string; total: number; correct: number }>()
+  for (const e of structure) {
+    const skill = skillOf.get(e.rule) ?? 'boundaries'
+    const st = steps.get(skill) ?? { skill, total: 0, correct: 0 }
+    st.total += 1
+    if (e.structureOk) st.correct += 1
+    steps.set(skill, st)
+  }
   const progress = Object.values(s.progress)
   return {
     rules_total: RULES.length,
@@ -417,5 +639,6 @@ export function grammarDemoStats(): GrammarStats {
     }),
     traps: [...traps.entries()].map(([trap, n]) => ({ trap, n })).sort((a, b) => b.n - a.n),
     structure: { total: structure.length, correct: structure.filter((e) => e.structureOk).length },
+    steps: [...steps.values()].sort((a, b) => a.skill.localeCompare(b.skill)),
   }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { formatDate, formatTimestamp } from '../dates'
 import {
+  GRAMMAR_SKILLS,
   MAX_STAGE,
   SKILL_TITLES,
   createGrammarEnrollment,
@@ -8,6 +9,8 @@ import {
   getGrammarEnrollment,
   grammarUrl,
   setGrammarNewPerDay,
+  setGrammarSkills,
+  stepText,
   trapLabel,
   type GrammarEnrollment,
   type GrammarStats,
@@ -109,9 +112,9 @@ export function StudentGrammar({ student }: { student: Student }) {
     return (
       <div>
         <p className="muted">
-          Ученик получает постоянную ссылку и каждый день проходит правила: карточка нового правила, затем
-          упражнения в формате SAT; с 3-й ступени — сначала «что слева и справа от пропуска?», потом выбор знака.
-          Правил в тренере: {stats.rules_total}
+          Ученик получает постоянную ссылку и каждый день проходит правила Boundaries и группы связок Transitions:
+          карточка нового правила, затем упражнения в формате SAT; с 3-й ступени — сначала «что слева и справа от
+          пропуска?» или «что делает текст после пропуска?», потом ответ. Правил в тренере: {stats.rules_total}
           {stats.rules_total === 0 && ' — загрузите их в «Данные → Добавить из файла» (grammarRules)'}.{' '}
           <a href="#/grammar/demo" target="_blank" rel="noreferrer">
             Демо
@@ -136,6 +139,25 @@ export function StudentGrammar({ student }: { student: Student }) {
       setError(errText(e))
     }
   }
+
+  // пустой список в базе — все навыки
+  const active = enrollment.skills.length ? enrollment.skills : GRAMMAR_SKILLS
+  const onSkill = async (skill: string, on: boolean) => {
+    const next = GRAMMAR_SKILLS.filter((s) => (s === skill ? on : active.includes(s)))
+    if (!next.length) return
+    const prev = enrollment
+    setEnrollment({ ...enrollment, skills: GRAMMAR_SKILLS.every((s) => next.includes(s)) ? [] : next })
+    try {
+      await setGrammarSkills(sb, enrollment.id, next)
+      setError('')
+      setReloadKey((k) => k + 1)
+    } catch (e) {
+      setEnrollment(prev)
+      setError(errText(e))
+    }
+  }
+  const counts = new Map<string, number>()
+  for (const r of stats.rules) counts.set(r.skill, (counts.get(r.skill) ?? 0) + 1)
 
   return (
     <div>
@@ -165,6 +187,21 @@ export function StudentGrammar({ student }: { student: Student }) {
           Обновить
         </button>
       </div>
+      <div className="gm-skills">
+        <span className="muted">Навыки:</span>
+        {GRAMMAR_SKILLS.map((skill) => (
+          <label key={skill} title={counts.get(skill) ? '' : 'Правил этого навыка пока нет'}>
+            <input
+              type="checkbox"
+              checked={active.includes(skill)}
+              disabled={active.length === 1 && active.includes(skill)}
+              onChange={(e) => void onSkill(skill, e.target.checked)}
+            />
+            {SKILL_TITLES[skill] ?? skill}
+            <span className="small muted">{counts.get(skill) ?? 0}</span>
+          </label>
+        ))}
+      </div>
       {error && <p className="error-text">{error}</p>}
       {stats.rules_total === 0 && (
         <p className="muted small">Правил пока нет — загрузите их в «Данные → Добавить из файла» (grammarRules).</p>
@@ -183,13 +220,16 @@ export function GrammarStatsView({ stats, newPerDay }: { stats: GrammarStats; ne
   const reviews = days.reduce((a, d) => a + d.reviews, 0)
   const correct = days.reduce((a, d) => a + d.correct, 0)
   const activeDays = days.filter((d) => d.reviews > 0).length
-  const structurePct = stats.structure.total ? Math.round((stats.structure.correct / stats.structure.total) * 100) : null
+  const pct = (s: { total: number; correct: number }) => (s.total ? `${Math.round((s.correct / s.total) * 100)}%` : '—')
+  // шаг 1 по навыкам; старая версия grammar_stats отдаёт только общий
+  const steps = stats.steps?.length ? stats.steps : [{ skill: 'boundaries', ...stats.structure }]
   const started = stats.rules.filter((r) => r.stage !== null)
   const notStarted = stats.rules.length - started.length
+  const skills = [...new Set(started.map((r) => r.skill))]
 
   return (
     <>
-        <div className="stats vocab-stats">
+        <div className="stats vocab-stats gm-stats">
           <div className="stat">
             <span className="stat-value">{stats.known}</span>
             <span className="stat-label">Освоено</span>
@@ -202,16 +242,21 @@ export function GrammarStatsView({ stats, newPerDay }: { stats: GrammarStats; ne
             <span className="stat-value">{stats.due}</span>
             <span className="stat-label">Ждут повторения</span>
           </div>
-          <div className="stat">
-            <span className="stat-value">{structurePct === null ? '—' : `${structurePct}%`}</span>
-            <span className="stat-label">Структура верно</span>
-          </div>
+          {steps.map((s) => (
+            <div className="stat" key={s.skill} title={`Шаг 1 «как на экзамене» за 30 дней: ${stepText(s.skill).question}`}>
+              <span className="stat-value">{pct(s)}</span>
+              <span className="stat-label">{stepText(s.skill).stat}</span>
+            </div>
+          ))}
         </div>
 
         {started.length > 0 && (
           <div className="gm-rules">
-            {started.map((r) => (
+            {started.map((r, i) => (
               <div key={r.id} style={{ display: 'contents' }}>
+                {skills.length > 1 && r.skill !== started[i - 1]?.skill && (
+                  <span className="gm-skill-head">{SKILL_TITLES[r.skill] ?? r.skill}</span>
+                )}
                 <span title={SKILL_TITLES[r.skill] ?? r.skill}>{r.title}</span>
                 <span className="gm-dots" title={`Ступень ${r.stage} из ${MAX_STAGE}`}>
                   {Array.from({ length: MAX_STAGE }, (_, i) => (

@@ -163,6 +163,21 @@ h3.gr-rule-title {
   font-size: 14.5px;
 }
 
+/* Transitions: группа слова после ответа («Следствие», «Пример»…) — нейтральная метка, не цвет */
+.gr-rel {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid #e6e6eb;
+  background: #f7f7f9;
+  color: #6e7180;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 550;
+  vertical-align: 2px;
+  white-space: nowrap;
+}
+
 .gr-fb-rule {
   color: #111318;
 }
@@ -206,6 +221,36 @@ h3.gr-rule-title {
 }
 
 /* ===== Блок «Грамматика» в карточке ученика (CRM, обе темы) ===== */
+
+/* до пяти плиток в ряд: шаг 1 у каждого навыка — своя плитка */
+.stats.vocab-stats.gm-stats {
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+}
+
+.gm-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  margin: 10px 0 4px;
+  font-size: 14px;
+}
+
+.gm-skills label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.gm-skill-head {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, #6e7180);
+}
 
 .gm-rules {
   display: grid;

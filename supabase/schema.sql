@@ -1548,7 +1548,7 @@ create policy "lesson_templates: own rows" on public.lesson_templates
   with check (owner_id = (select auth.uid()));
 
 -- ============================================================================
--- Тренер грамматики (Standard English Conventions; первый навык — Boundaries)
+-- Тренер грамматики (Boundaries; с 18.12.2026 — и Transitions)
 -- ----------------------------------------------------------------------------
 -- Единица тренировки — ПРАВИЛО (а не отдельный вопрос): карточка с объяснением, примерами и
 -- ловушками плюс набор своих упражнений (items) в формате SAT: предложение с пропуском и 4 варианта.
@@ -1563,6 +1563,10 @@ create policy "lesson_templates: own rows" on public.lesson_templates
 -- Ступени и интервалы — как у словаря (1 / 3 / 7 / 16 / 35 / 70 дней; ошибка — до 1, с 4-й — на две
 -- ступени вниз). Правило продублировано в nextStage (src/grammar.ts) и grammar_review.
 -- За 2 дня до экзамена и в день экзамена новые правила не вводятся (EXAM_QUIET_DAYS, src/vocab.ts).
+-- Transitions — те же таблицы: правило = группа связок (следствие, «вопреки», пример…), шаг 1 «как на
+-- экзамене» — «что делает текст после пропуска» (связи вариантов, src/transitions.ts); упражнения на
+-- слова-связки пишутся в журнал как warmup с item_id 'w:…'. grammar_enrollments.skills выбирает
+-- навыки ученика (пусто — все); новые правила разных навыков вводятся по очереди.
 -- ============================================================================
 
 create table if not exists public.grammar_rules (
@@ -1755,16 +1759,21 @@ begin
        limit 40
     ) x;
 
-  select coalesce(jsonb_agg(x.j order by x.rank, x.title), '[]'::jsonb) into v_fresh
+  -- новые правила: по порядку внутри навыка, навыки по очереди (Boundaries, Transitions, Boundaries…)
+  select coalesce(jsonb_agg(x.j order by x.k, x.skill), '[]'::jsonb) into v_fresh
     from (
-      select to_jsonb(r) - 'owner_id' - 'created_at' - 'updated_at' as j, r.rank, r.title
-        from public.grammar_rules r
-       where r.owner_id = e.owner_id
-         and (cardinality(e.skills) = 0 or r.skill = any (e.skills))
-         and not exists (
-           select 1 from public.grammar_progress p where p.student_id = e.student_id and p.rule_id = r.id
-         )
-       order by r.rank, r.title
+      select y.j, y.k, y.skill
+        from (
+          select to_jsonb(r) - 'owner_id' - 'created_at' - 'updated_at' as j, r.skill,
+                 row_number() over (partition by r.skill order by r.rank, r.title) as k
+            from public.grammar_rules r
+           where r.owner_id = e.owner_id
+             and (cardinality(e.skills) = 0 or r.skill = any (e.skills))
+             and not exists (
+               select 1 from public.grammar_progress p where p.student_id = e.student_id and p.rule_id = r.id
+             )
+        ) y
+       order by y.k, y.skill
        limit v_new_left
     ) x;
 
@@ -1772,7 +1781,9 @@ begin
     from public.grammar_rules r
    where r.owner_id = e.owner_id and (cardinality(e.skills) = 0 or r.skill = any (e.skills));
   select count(*), count(*) filter (where p.stage >= 5) into v_started, v_known
-    from public.grammar_progress p where p.student_id = e.student_id;
+    from public.grammar_progress p
+    join public.grammar_rules r on r.id = p.rule_id
+   where p.student_id = e.student_id and (cardinality(e.skills) = 0 or r.skill = any (e.skills));
   select count(*) into v_today
     from public.grammar_reviews r
    where r.student_id = e.student_id and r.created_at >= v_day and r.exercise <> 'intro';
@@ -1927,11 +1938,22 @@ as $$
            group by r.trap
         ) t
     ),
-    -- шаг «что слева и справа»: сколько раз был и сколько раз верно (30 дней)
+    -- шаг 1 «как на экзамене» (Boundaries — «что слева и справа», Transitions — «какая связь»):
+    -- сколько раз был и сколько раз верно (30 дней)
     'structure', (
       select jsonb_build_object('total', count(*), 'correct', count(*) filter (where r.structure_ok))
         from public.grammar_reviews r
        where r.student_id = p_student_id and r.structure_ok is not null and r.created_at > now() - interval '30 days'
+    ),
+    'steps', (
+      select coalesce(jsonb_agg(jsonb_build_object('skill', t.skill, 'total', t.n, 'correct', t.c) order by t.skill), '[]'::jsonb)
+        from (
+          select g.skill, count(*) as n, count(*) filter (where r.structure_ok) as c
+            from public.grammar_reviews r
+            join public.grammar_rules g on g.id = r.rule_id
+           where r.student_id = p_student_id and r.structure_ok is not null and r.created_at > now() - interval '30 days'
+           group by g.skill
+        ) t
     )
   );
 $$;
@@ -1993,6 +2015,7 @@ declare
   v_vocab jsonb;
   v_grammar jsonb;
   v_grammar_token text;
+  v_grammar_skills text[];
 begin
   select * into p from public.student_portals where token = p_token;
   if not found then
@@ -2016,14 +2039,24 @@ begin
   end if;
 
   -- тренер грамматики (блок «Тренер грамматики» выше)
-  select g.token into v_grammar_token from public.grammar_enrollments g where g.student_id = s.id;
+  -- счётчики — только по навыкам ученика (grammar_enrollments.skills; пусто — все)
+  select g.token, g.skills into v_grammar_token, v_grammar_skills
+    from public.grammar_enrollments g where g.student_id = s.id;
   if v_grammar_token is not null then
     v_grammar := jsonb_build_object(
       'token', v_grammar_token,
-      'due', (select count(*) from public.grammar_progress gp where gp.student_id = s.id and gp.due_at <= now()),
-      'started', (select count(*) from public.grammar_progress gp where gp.student_id = s.id),
-      'known', (select count(*) from public.grammar_progress gp where gp.student_id = s.id and gp.stage >= 5),
-      'total', (select count(*) from public.grammar_rules gr where gr.owner_id = s.owner_id),
+      'due', (select count(*) from public.grammar_progress gp join public.grammar_rules gr on gr.id = gp.rule_id
+               where gp.student_id = s.id and gp.due_at <= now()
+                 and (cardinality(v_grammar_skills) = 0 or gr.skill = any (v_grammar_skills))),
+      'started', (select count(*) from public.grammar_progress gp join public.grammar_rules gr on gr.id = gp.rule_id
+                   where gp.student_id = s.id
+                     and (cardinality(v_grammar_skills) = 0 or gr.skill = any (v_grammar_skills))),
+      'known', (select count(*) from public.grammar_progress gp join public.grammar_rules gr on gr.id = gp.rule_id
+                 where gp.student_id = s.id and gp.stage >= 5
+                   and (cardinality(v_grammar_skills) = 0 or gr.skill = any (v_grammar_skills))),
+      'total', (select count(*) from public.grammar_rules gr
+                 where gr.owner_id = s.owner_id
+                   and (cardinality(v_grammar_skills) = 0 or gr.skill = any (v_grammar_skills))),
       'reviews_today', (
         select count(*) from public.grammar_reviews r
          where r.student_id = s.id and r.created_at >= v_day and r.exercise <> 'intro'
@@ -2265,7 +2298,9 @@ begin
   if found then
     v_grammar := jsonb_build_object(
       'token', g.token,
-      'due', (select count(*) from public.grammar_progress p where p.student_id = p_student_id and p.due_at <= now()),
+      'due', (select count(*) from public.grammar_progress p join public.grammar_rules r on r.id = p.rule_id
+               where p.student_id = p_student_id and p.due_at <= now()
+                 and (cardinality(g.skills) = 0 or r.skill = any (g.skills))),
       'new', case when v_quiet then 0 else greatest(0, least(
                g.new_per_day - (select count(*) from public.grammar_progress p
                                  where p.student_id = p_student_id and p.introduced_at >= v_mid),

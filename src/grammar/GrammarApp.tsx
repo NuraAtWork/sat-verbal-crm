@@ -9,11 +9,14 @@ import {
   grammarCloudBackend,
   nextStage,
   pickItem,
+  satStem,
+  stepText,
   type Exercise,
   type GrammarBackend,
   type GrammarRule,
   type GrammarSession,
 } from '../grammar'
+import { buildWordDrill, relation, relationOfOption, ruleRelations, synonymPairs, type WordDrill } from '../transitions'
 import { plural } from '../vocab'
 import { PortalBack } from '../portal/PortalBack'
 import { GrammarStatsView } from '../components/StudentGrammar'
@@ -29,7 +32,14 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const rulesWord = (n: number) => plural(n, 'правило', 'правила', 'правил')
 /** Тон тренера грамматики: домен Standard English Conventions (docs/DESIGN.md, раздел 12) */
 const TONE = 'tone-teal'
-const SAT_STEM = 'Which choice completes the text so that it conforms to the conventions of Standard English?'
+
+/** Подсказка на главной тренера — по навыкам, которые есть в сессии. */
+const SKILL_HINTS: Record<string, string> = {
+  boundaries:
+    'Boundaries: сначала реши, что стоит слева и справа от пропуска — два полных предложения, неполная часть, пояснение, вставка или то, что нельзя разделять, — потом выбирай знак.',
+  transitions:
+    'Transitions: закрой варианты и назови связь — вывод, поворот «и всё же», пример, уточнение, ещё один довод… Потом выбирай слово. Два варианта-синонима — оба неверны.',
+}
 
 export function GrammarApp({ token }: { token: string }) {
   const backend = useMemo<GrammarBackend | null>(
@@ -79,6 +89,8 @@ interface Entry {
   itemId: string
   /** Первая попытка по правилу за сессию (для точности) */
   first: boolean
+  /** Transitions: упражнение на слова-связки вместо упражнения правила (itemId = drill.id) */
+  drill?: WordDrill
 }
 
 /** Упражнения, уже показанные в сессии: id правила → id упражнений. */
@@ -137,6 +149,12 @@ function buildQueue(s: GrammarSession, used: Used): Entry[] {
 }
 
 type Phase = 'loading' | 'missing' | 'error' | 'home' | 'session' | 'done'
+
+/** Навыки правил сессии (для подсказок), в порядке SKILL_HINTS. */
+function sessionSkills(s: GrammarSession): string[] {
+  const present = new Set([...s.due, ...s.fresh].map((r) => r.skill))
+  return Object.keys(SKILL_HINTS).filter((k) => present.has(k))
+}
 
 function Grammar({ backend, demo }: { backend: GrammarBackend; demo: boolean }) {
   const [phase, setPhase] = useState<Phase>('loading')
@@ -254,11 +272,12 @@ function Grammar({ backend, demo }: { backend: GrammarBackend; demo: boolean }) 
         </div>
         {count > 0 ? (
           <>
-            <p className="solve-muted vt-hint">
-              Главный вопрос Boundaries: что стоит слева и справа от пропуска — два полных предложения, неполная
-              часть, пояснение, вставка или то, что нельзя разделять? Сначала ответь на него, потом выбирай знак.
-              Клавиши 1–5 выбирают ответ, Enter — дальше.
-            </p>
+            {sessionSkills(session).map((skill) => (
+              <p key={skill} className="solve-muted vt-hint">
+                {SKILL_HINTS[skill]}
+              </p>
+            ))}
+            <p className="solve-muted vt-hint">Клавиши 1–5 выбирают ответ, Enter — дальше.</p>
             <button
               className="sbtn sbtn-primary sbtn-big"
               onClick={() => {
@@ -293,8 +312,9 @@ function DemoPanel({ onChange }: { onChange: () => void }) {
       <p className="vt-label">Демо: как это работает на практике</p>
       <p className="solve-muted">
         Прогресс хранится только в этом браузере. В первый день правило подписано и идут лёгкие предложения. Через
-        несколько дней правило уже не называется: ученик сначала решает, что стоит слева и справа от пропуска, и
-        только потом выбирает знак. Чтобы не ждать неделю, перемотай время.
+        несколько дней правило уже не называется: ученик сначала решает, что стоит слева и справа от пропуска
+        (Boundaries) или что делает текст после пропуска (Transitions), и только потом выбирает ответ. Чтобы не ждать
+        неделю, перемотай время.
       </p>
       <div className="gr-fb-actions">
         <button
@@ -360,7 +380,7 @@ function Trainer(props: { backend: GrammarBackend; initial: Entry[]; used: Used;
 
   const entry = queue[0] as Entry | undefined
   const exercise = useMemo<Exercise | null>(() => {
-    if (!entry || entry.intro) return null
+    if (!entry || entry.intro || entry.drill) return null
     const item = entry.rule.items.find((i) => i.id === entry.itemId)
     return item ? buildExercise(entry.rule, item, entry.kind, entry.seed) : null
   }, [entry])
@@ -409,9 +429,12 @@ function Trainer(props: { backend: GrammarBackend; initial: Entry[]; used: Used;
     const base = { ...entry, intro: false, stage: 1, first: true }
     const warmup = withItem({ ...base, key: nextKey.current++, kind: 'warmup', seed: seed() }, used.current)
     const counted = withItem({ ...base, key: nextKey.current++, kind: 'cued', seed: seed() }, used.current)
+    // Transitions: перед разминкой — упражнение на слова группы (что значит, какие синонимы)
+    const drill = entry.rule.skill === 'transitions' ? buildWordDrill(ruleRelations(entry.rule.items), seed()) : null
     const rest = queue.slice(1)
     if (warmup) rest.splice(0, 0, warmup)
-    if (counted) rest.splice(Math.min(rest.length, 3), 0, counted)
+    if (drill) rest.splice(0, 0, { ...base, key: nextKey.current++, kind: 'warmup', seed: seed(), itemId: drill.id, drill })
+    if (counted) rest.splice(Math.min(rest.length, drill ? 4 : 3), 0, counted)
     if (rest.length === 0) {
       finish()
       return
@@ -460,7 +483,33 @@ function Trainer(props: { backend: GrammarBackend; initial: Entry[]; used: Used;
     [entry, exercise, picked, structPicked, backend, send],
   )
 
+  /** Ответ в упражнении на слова: в журнал как разминка (ступень не меняет). */
+  const onDrillPick = useCallback(
+    (i: number) => {
+      const drill = entry?.drill
+      if (!entry || !drill || picked !== null) return
+      setPicked(i)
+      const correct = i === drill.answer
+      const ms = performance.now() - shownAt.current
+      send(() =>
+        backend.review({
+          ruleId: entry.rule.id,
+          itemId: drill.id,
+          exercise: 'warmup',
+          correct,
+          trap: correct ? undefined : 'tr-word',
+          ms,
+        }),
+      )
+    },
+    [entry, picked, backend, send],
+  )
+
   const onNext = useCallback(() => {
+    if (entry?.drill && picked !== null) {
+      advance(null, 0)
+      return
+    }
     if (!entry || !exercise || picked === null) return
     const correct = picked === exercise.answer
     if (correct || exercise.kind === 'warmup') {
@@ -483,8 +532,15 @@ function Trainer(props: { backend: GrammarBackend; initial: Entry[]; used: Used;
         }
         return
       }
-      if (!exercise) return
       const n = Number(e.key)
+      if (entry.drill) {
+        if (picked !== null && next) {
+          e.preventDefault()
+          onNext()
+        } else if (picked === null && n >= 1 && n <= entry.drill.options.length) onDrillPick(n - 1)
+        return
+      }
+      if (!exercise) return
       if (picked !== null) {
         if (next) {
           e.preventDefault()
@@ -498,7 +554,7 @@ function Trainer(props: { backend: GrammarBackend; initial: Entry[]; used: Used;
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [entry, exercise, picked, structPicked, finishing, onIntroDone, onStruct, onPick, onNext])
+  }, [entry, exercise, picked, structPicked, finishing, onIntroDone, onStruct, onPick, onDrillPick, onNext])
 
   if (finishing || !entry) {
     return <p className="solve-muted">Сохраняю…</p>
@@ -531,6 +587,8 @@ function Trainer(props: { backend: GrammarBackend; initial: Entry[]; used: Used;
             Понятно, к упражнениям
           </button>
         </div>
+      ) : entry.drill ? (
+        <WordDrillCard key={entry.key} rule={entry.rule} drill={entry.drill} picked={picked} onPick={onDrillPick} onNext={onNext} />
       ) : (
         exercise && (
           <ExerciseCard
@@ -635,6 +693,8 @@ function ExerciseCard(props: {
   const correct = picked === exercise.answer
   const label =
     exercise.kind === 'warmup' ? 'Разминка' : exercise.kind === 'cued' ? 'Упражнение' : 'Как на экзамене'
+  const transitions = rule.skill === 'transitions'
+  const synonyms = transitions && answered ? synonymPairs(exercise.options, exercise.answer) : []
 
   return (
     <div className="solve-card vt-card">
@@ -648,7 +708,7 @@ function ExerciseCard(props: {
 
       {structure && (
         <div className="gr-step">
-          <p className="gr-step-q">Шаг 1. Что стоит слева и справа от пропуска?</p>
+          <p className="gr-step-q">Шаг 1. {stepText(rule.skill).question}</p>
           <div className="vt-options">
             {structure.options.map((s, i) => {
               const state =
@@ -662,14 +722,14 @@ function ExerciseCard(props: {
             })}
           </div>
           {structPicked !== null && structPicked !== structure.answer && (
-            <p className="solve-muted gr-step-note">Структура определена неверно — посмотри ещё раз на обе части и выбери знак.</p>
+            <p className="solve-muted gr-step-note">{stepText(rule.skill).miss}</p>
           )}
         </div>
       )}
 
       {!structPending && (
         <>
-          <p className="gr-step-q">{structure ? `Шаг 2. ${SAT_STEM}` : SAT_STEM}</p>
+          <p className="gr-step-q">{structure ? `Шаг 2. ${satStem(rule.skill)}` : satStem(rule.skill)}</p>
           <div className="vt-options">
             {exercise.options.map((o, i) => {
               const state = !answered ? '' : i === exercise.answer ? 'vt-opt-ok' : i === picked ? 'vt-opt-bad' : 'vt-opt-dim'
@@ -677,7 +737,10 @@ function ExerciseCard(props: {
                 <button key={i} className={`vt-opt ${state}`} disabled={answered} onClick={() => onPick(i)}>
                   <span className="vt-opt-n">{i + 1}</span>
                   <span className="vt-opt-body">
-                    <span className="gr-opt-text">{o.text}</span>
+                    <span className="gr-opt-text">
+                      {o.text}
+                      {answered && transitions && <RelTag rel={relationOfOption(o)} />}
+                    </span>
                     {answered && o.why && <span className="vt-opt-gloss">{o.why}</span>}
                   </span>
                 </button>
@@ -698,6 +761,11 @@ function ExerciseCard(props: {
               <Rich text={exercise.item.note} />
             </p>
           )}
+          {synonyms.map(([a, b]) => (
+            <p key={a + b} className="vt-note">
+              «{a}» и «{b}» значат одно и то же. Когда два варианта — синонимы, оба неверны: верный ответ на SAT один.
+            </p>
+          ))}
           {!correct && exercise.kind !== 'warmup' && (
             <p className="solve-muted">Это правило ещё встретится сегодня — с другим предложением.</p>
           )}
@@ -708,6 +776,73 @@ function ExerciseCard(props: {
             </button>
             <button className="sbtn" onClick={onToggleRule}>
               {showRule ? 'Скрыть правило' : 'Показать правило'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Метка связи у варианта после ответа: «Следствие», «Пример»… */
+function RelTag({ rel }: { rel: string | undefined }) {
+  const r = relation(rel)
+  return r ? <span className="gr-rel">{r.name}</span> : null
+}
+
+/** Вопрос упражнения на слова-связки. */
+function drillQuestion(drill: WordDrill): ReactNode {
+  const word = drill.word ? <strong className="gr-mark">{drill.word.text.charAt(0).toUpperCase() + drill.word.text.slice(1)}</strong> : null
+  if (drill.type === 'meaning') return <>{word} — какую связь показывает это слово?</>
+  if (drill.type === 'synonym') return <>Какое слово значит то же, что {word}?</>
+  const label = relation(drill.rel)?.label ?? ''
+  return <>Какое слово ставят, когда текст после пропуска {label.charAt(0).toLowerCase() + label.slice(1)}?</>
+}
+
+/** Упражнение на слова группы связок (разминка после карточки, ступень не меняет). */
+function WordDrillCard(props: { rule: GrammarRule; drill: WordDrill; picked: number | null; onPick: (i: number) => void; onNext: () => void }) {
+  const { rule, drill, picked, onPick, onNext } = props
+  const answered = picked !== null
+  const correct = picked === drill.answer
+  const word = drill.word
+  return (
+    <div className="solve-card vt-card">
+      <p className="vt-label">
+        Слова-связки<span className="gr-cue"> · {rule.title}</span>
+      </p>
+      <p className="vt-text gr-text">{drillQuestion(drill)}</p>
+      <div className="vt-options">
+        {drill.options.map((o, i) => {
+          const state = !answered ? '' : i === drill.answer ? 'vt-opt-ok' : i === picked ? 'vt-opt-bad' : 'vt-opt-dim'
+          const gloss = o.word ? `${o.word.ru} · ${relation(o.word.rel)?.name ?? ''}` : o.hint
+          return (
+            <button key={i} className={`vt-opt ${state}`} disabled={answered} onClick={() => onPick(i)}>
+              <span className="vt-opt-n">{i + 1}</span>
+              <span className="vt-opt-body">
+                <span className="gr-opt-text">{o.text}</span>
+                {(answered || drill.type === 'meaning') && gloss && <span className="vt-opt-gloss">{gloss}</span>}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {answered && (
+        <div className={`vt-feedback ${correct ? 'vt-feedback-ok' : 'vt-feedback-bad'}`}>
+          <strong>{correct ? 'Верно' : 'Неверно'}</strong>
+          {word && (
+            <p className="gr-fb-rule">
+              <b>{word.text.charAt(0).toUpperCase() + word.text.slice(1)}</b> — {word.ru}. {relation(word.rel)?.name}:{' '}
+              {(relation(word.rel)?.label ?? '').toLowerCase()}.
+            </p>
+          )}
+          {drill.type === 'synonym' && (
+            <p className="vt-note">
+              На экзамене такие пары помогают: если среди вариантов два синонима, оба неверны — верный ответ один.
+            </p>
+          )}
+          <div className="gr-fb-actions">
+            <button className="sbtn sbtn-primary" onClick={onNext} autoFocus>
+              Дальше
             </button>
           </div>
         </div>

@@ -1,9 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { relationStep } from './transitions'
 import { BLANK, dayStart, rng, shuffled } from './vocab'
 
-// Тренер грамматики (Standard English Conventions; первый навык — Boundaries): типы, выбор
-// упражнения и запросы в Supabase. Схема и правила ступеней — блок «Тренер грамматики» в
-// supabase/schema.sql. Единица тренировки — правило; упражнения — свои предложения в формате SAT.
+// Тренер грамматики (Boundaries и Transitions): типы, выбор упражнения и запросы в Supabase.
+// Схема и правила ступеней — блок «Тренер грамматики» в supabase/schema.sql. Единица тренировки —
+// правило (у Transitions — группа связок); упражнения — свои предложения в формате SAT.
+// Связи и слова-связки Transitions — src/transitions.ts.
 
 export { BLANK }
 
@@ -13,6 +15,8 @@ export interface GrammarOption {
   why: string
   /** Ловушка неверного варианта (ключ TRAPS); у верного — пусто */
   trap?: string
+  /** Transitions: связь варианта (id из RELATIONS), если слова нет в словаре связок */
+  rel?: string
 }
 
 export interface GrammarItem {
@@ -22,7 +26,8 @@ export interface GrammarItem {
   options: GrammarOption[]
   /** Индекс верного варианта */
   answer: number
-  /** Что слева и справа от пропуска (ключ STRUCTURES[skill]); пусто — шаг не показывается */
+  /** Boundaries: что слева и справа от пропуска (ключ STRUCTURES[skill]); пусто — шаг не показывается.
+   *  Transitions: шаг «что делает текст после пропуска» строится по связям вариантов. */
   structure?: string
   /** 1 — лёгкое, 2 — среднее, 3 — трудное */
   level: number
@@ -88,6 +93,31 @@ export const SKILL_TITLES: Record<string, string> = {
   transitions: 'Transitions',
 }
 
+/** Навыки, которые репетитор включает ученику в карточке (пусто в базе — все). */
+export const GRAMMAR_SKILLS = ['boundaries', 'transitions']
+
+/** Вопрос SAT к упражнению — как в Bluebook. */
+export const SAT_STEMS: Record<string, string> = {
+  boundaries: 'Which choice completes the text so that it conforms to the conventions of Standard English?',
+  transitions: 'Which choice completes the text with the most logical transition?',
+}
+export const satStem = (skill: string) => SAT_STEMS[skill] ?? SAT_STEMS.boundaries
+
+/** Шаг 1 «как на экзамене»: вопрос, подсказка после ошибки, подпись в статистике репетитора. */
+export const STEP_TEXT: Record<string, { question: string; miss: string; stat: string }> = {
+  boundaries: {
+    question: 'Что стоит слева и справа от пропуска?',
+    miss: 'Структура определена неверно — посмотри ещё раз на обе части и выбери знак.',
+    stat: 'Структура верно',
+  },
+  transitions: {
+    question: 'Что делает текст после пропуска по отношению к сказанному до него?',
+    miss: 'Связь определена неверно — перечитай обе части, назови связь своими словами и только потом выбирай слово.',
+    stat: 'Связь верно',
+  },
+}
+export const stepText = (skill: string) => STEP_TEXT[skill] ?? STEP_TEXT.boundaries
+
 /** Варианты шага «что слева и справа от пропуска?» — по навыкам. */
 export const STRUCTURES: Record<string, { id: string; label: string }[]> = {
   boundaries: [
@@ -117,6 +147,19 @@ export const TRAPS: Record<string, string> = {
   'double-conj': 'Лишний союз или знак вместе с союзом',
   series: 'Перечисление разделено не теми знаками',
   question: 'Путаница прямого и косвенного вопроса',
+  // Transitions
+  'tr-direction': 'Перепутано направление: вывод вместо «и всё же» или наоборот',
+  'tr-false-turn': 'Поворот, которого нет: противопоставление там, где мысль продолжается или подтверждается',
+  'tr-missed-turn': 'Не заметил поворота: продолжение там, где мысль меняет направление',
+  'tr-example': 'Пример там, где уточнение, пересказ или новый довод',
+  'tr-detail': 'Уточнение или пересказ там, где новый довод или пример',
+  'tr-addition': '«Ещё один довод» там, где вывод, пример или подтверждение',
+  'tr-similar': '«Похожий случай» там, где случаи не параллельны',
+  'tr-unsupported': 'Вывод или итог, который из сказанного не следует',
+  'tr-time': 'Связь по времени вместо логической',
+  'tr-anchor': 'Связь не с тем предложением (с соседним вместо главной мысли)',
+  'tr-instead': '«Вместо» без отрицания или замены перед ним',
+  'tr-word': 'Не знает значение слова-связки',
 }
 
 export const trapLabel = (trap: string) => TRAPS[trap] ?? trap
@@ -169,6 +212,11 @@ export function buildExercise(rule: GrammarRule, item: GrammarItem, kind: Exerci
   )
   const options = order.map((i) => item.options[i])
   const answer = order.indexOf(item.answer)
+  if (kind !== 'sat') return { kind, item, options, answer }
+  if (rule.skill === 'transitions') {
+    const step = relationStep(options, answer, seed ^ 0x5bd1e995)
+    return { kind, item, options, answer, ...(step && { structure: step }) }
+  }
   const list = STRUCTURES[rule.skill]
   const structureAnswer = list && item.structure ? list.findIndex((s) => s.id === item.structure) : -1
   return {
@@ -176,7 +224,7 @@ export function buildExercise(rule: GrammarRule, item: GrammarItem, kind: Exerci
     item,
     options,
     answer,
-    ...(kind === 'sat' && list && structureAnswer >= 0 && { structure: { options: list, answer: structureAnswer } }),
+    ...(list && structureAnswer >= 0 && { structure: { options: list, answer: structureAnswer } }),
   }
 }
 
@@ -202,7 +250,9 @@ export function parseGrammarRule(value: unknown): GrammarRule | null {
       if (!o || typeof o !== 'object') return []
       const x = o as Record<string, unknown>
       const t = typeof x.text === 'string' ? x.text : ''
-      return t.trim() ? [{ text: t, why: str(x.why), ...(str(x.trap) && { trap: str(x.trap) }) }] : []
+      return t.trim()
+        ? [{ text: t, why: str(x.why), ...(str(x.trap) && { trap: str(x.trap) }), ...(str(x.rel) && { rel: str(x.rel) }) }]
+        : []
     })
     const answer = typeof r.answer === 'number' ? Math.round(r.answer) : -1
     if (!str(r.id) || !text.includes(BLANK) || options.length < 2 || answer < 0 || answer >= options.length) return []
@@ -262,16 +312,24 @@ export interface GrammarEnrollment {
   id: string
   token: string
   newPerDay: number
+  /** Навыки ученика; пусто — все правила репетитора */
+  skills: string[]
 }
 
 interface EnrollmentRow {
   id: string
   token: string
   new_per_day: number
+  skills: string[] | null
 }
 
-const ENROLLMENT_COLS = 'id, token, new_per_day'
-const rowToEnrollment = (r: EnrollmentRow): GrammarEnrollment => ({ id: r.id, token: r.token, newPerDay: r.new_per_day })
+const ENROLLMENT_COLS = 'id, token, new_per_day, skills'
+const rowToEnrollment = (r: EnrollmentRow): GrammarEnrollment => ({
+  id: r.id,
+  token: r.token,
+  newPerDay: r.new_per_day,
+  skills: r.skills ?? [],
+})
 
 export async function getGrammarEnrollment(sb: SupabaseClient, studentId: string): Promise<GrammarEnrollment | null> {
   const data = check(await sb.from('grammar_enrollments').select(ENROLLMENT_COLS).eq('student_id', studentId).maybeSingle())
@@ -287,6 +345,12 @@ export async function setGrammarNewPerDay(sb: SupabaseClient, id: string, newPer
   check(await sb.from('grammar_enrollments').update({ new_per_day: newPerDay }).eq('id', id))
 }
 
+/** Навыки ученика; все навыки GRAMMAR_SKILLS сохраняются как пустой список (= все правила). */
+export async function setGrammarSkills(sb: SupabaseClient, id: string, skills: string[]): Promise<void> {
+  const all = GRAMMAR_SKILLS.every((s) => skills.includes(s))
+  check(await sb.from('grammar_enrollments').update({ skills: all ? [] : skills }).eq('id', id))
+}
+
 export interface GrammarStats {
   rules_total: number
   started: number
@@ -298,8 +362,10 @@ export interface GrammarStats {
   rules: { id: string; skill: string; title: string; stage: number | null; due_at: string | null; lapses: number | null; reps: number | null }[]
   /** Ловушки за 30 дней */
   traps: { trap: string; n: number }[]
-  /** Шаг «что слева и справа» за 30 дней */
+  /** Шаг 1 «как на экзамене» за 30 дней (все навыки) */
   structure: { total: number; correct: number }
+  /** Шаг 1 по навыкам: Boundaries — «что слева и справа», Transitions — «какая связь» */
+  steps?: { skill: string; total: number; correct: number }[]
 }
 
 export async function fetchGrammarStats(sb: SupabaseClient, studentId: string): Promise<GrammarStats> {
