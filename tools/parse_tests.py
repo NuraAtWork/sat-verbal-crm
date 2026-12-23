@@ -5,10 +5,15 @@
 Выходной JSON импортируется на сайте: «Данные → Добавить из файла» (тесты хранятся только в облаке).
 НЕ коммитить выходной JSON: в нём вопросы, ключи и объяснения, а репозиторий публичный.
 
-Поддерживаются две вёрстки FlashSAT:
+Поддерживаемые вёрстки:
   * «November» — карточки вопросов (номер в кружке, серый блок текста, варианты в две колонки),
     в конце ключ «READING AND WRITING — MODULE N / 1. B»; Math-модули пропускаются;
-  * «December» — сплошной текст «1 / текст / вопрос / A) …», ключ + таблица «# Ans Explanation».
+  * «December» — сплошной текст «1 / текст / вопрос / A) …», ключ + таблица «# Ans Explanation»
+    (и November Prediction Test: та же вёрстка, номер синий, пропуски нарисованы линиями);
+  * «@SAT1600ACER / @FLASHSAT2» (ReportLab, «2026 SAT OCTOBER US version N») — номер жирным, вопрос жирным,
+    варианты «A) …», подчёркивания — линиями, ключ «Answer Key / Module N / Q Ans»;
+  * FlashSAT.NET (снимки экрана Bluebook, «September 2026 SAT - Form A») — вопрос на странице, текст слева,
+    вопрос и варианты справа, ключ «Answer key — Reading and Writing · Module N»; Math пропускается.
 
 Каждый тест -> questionSets[]: {id, title, subtitle, skills, kind: 'test', modules, questions, answers, explanations}
   modules: [{title, count, minutes}] — вопросы идут подряд, модуль 1, затем модуль 2;
@@ -190,7 +195,10 @@ def group_lines(chars):
 
 
 class Page:
-    def __init__(self, doc, index, fonts):
+    """strokes — подчёркивания нарисованы линиями (stroke), а не заливкой;
+    blanks — пропуск «______» нарисован линией без текста над ней (вставляется символами)."""
+
+    def __init__(self, doc, index, fonts, strokes=False, blanks=False):
         self.index = index
         self.page = doc[index]
         self.drawings = self.page.get_drawings()
@@ -216,15 +224,26 @@ class Page:
                         c.k = (sp['bbox'][0], seq)
                         c.style = fonts.style(sp['font'])
                         self.chars.append(c)
-        self.mark_underlines()
+        rules = self.rules(strokes)
+        self.mark_underlines(rules)
+        if blanks:
+            self.add_blanks(rules)
 
-    def mark_underlines(self):
-        rules = []
+    def rules(self, strokes):
+        """Тонкие тёмные горизонтальные линии: подчёркивания и пропуски."""
+        out = []
         for d in self.drawings:
             r = d['rect']
-            fill = d.get('fill')
-            if d['type'] == 'f' and fill and max(fill) < 0.3 and r.height <= 1.6 and 3 < r.width < 520:
-                rules.append(r)
+            if r.height > 1.6 or not 3 < r.width < 520:
+                continue
+            fill, color = d.get('fill'), d.get('color')
+            if d['type'] == 'f' and fill and max(fill) < 0.3:
+                out.append(r)
+            elif strokes and 's' in d['type'] and color and max(color) < 0.3:
+                out.append(r)
+        return out
+
+    def mark_underlines(self, rules):
         if not rules:
             return
         for c in self.chars:
@@ -233,6 +252,39 @@ class Page:
                 if r.x0 - 0.5 <= cx <= r.x1 + 0.5 and c.y1 - 4 <= r.y0 <= c.y1 + 3.5:
                     c.style = c.style | {'u'}
                     break
+
+    def add_blanks(self, rules):
+        """Пустая линия посреди строки текста — это пропуск: вставляем «______» на её место."""
+        tables = [t.bbox for t in self.tables]
+        for r in rules:
+            if not 15 < r.width < 160:
+                continue
+            # границы ячеек таблицы — не пропуски
+            if any(b[0] - 2 <= r.x0 and r.x1 <= b[2] + 2 and b[1] - 2 <= r.y0 <= b[3] + 2 for b in tables):
+                continue
+            over = [c for c in self.chars if c.c.strip() and r.x0 - 0.5 <= (c.x0 + c.x1) / 2 <= r.x1 + 0.5
+                    and c.y1 - 4 <= r.y0 <= c.y1 + 3.5]
+            if over:
+                continue
+            # пропуск стоит в строке: рядом слева или справа есть текст на той же базовой линии
+            near = [c for c in self.chars if c.c.strip() and abs(c.y1 - r.y0) < 5
+                    and (0 <= r.x0 - c.x1 < 20 or 0 <= c.x0 - r.x1 < 20)]
+            if near:
+                ref = near[0]
+                y0, y1 = ref.y0, ref.y1
+            else:
+                # или в начале новой строки сразу под абзацем («…challenge:» / «______»)
+                above = [c for c in self.chars if c.c.strip() and 4 < r.y0 - c.y1 < 18 and abs(c.x0 - r.x0) < 3]
+                if not above:
+                    continue
+                ref = above[0]
+                near = above
+                y0, y1 = r.y0 - (ref.y1 - ref.y0), r.y0
+            size = sorted(c.size for c in near)[len(near) // 2]
+            c = Char('______', (r.x0, y0, r.x1, y1), ref.font, size, 0)
+            c.k = (r.x0, 0)
+            c.style = frozenset()
+            self.chars.append(c)
 
     def in_rect(self, c, rect, pad=1.0):
         cx, cy = (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2
@@ -275,9 +327,10 @@ class Page:
 class Fonts:
     """Определяет начертание Type3-шрифтов по их употреблению (имён у них нет)."""
 
-    def __init__(self, doc, last_page):
+    def __init__(self, doc, last_page=None, pages=None, named=False):
+        """named — у шрифтов настоящие имена (Times-Italic, DejaVuSerif-Bold): начертание берётся из имени."""
         spans = []
-        for i in range(last_page):
+        for i in (pages if pages is not None else range(last_page)):
             for b in doc[i].get_text('dict')['blocks']:
                 for ln in b.get('lines', []):
                     line_fonts = [s['font'] for s in ln['spans']]
@@ -286,6 +339,17 @@ class Fonts:
         counts = Counter(s['font'] for s, _ in spans if s['size'] > 9 and len(s['text']) > 20)
         self.body = {f for f, n in counts.most_common(2)}  # текст стимула и текст вариантов
         self.styles = {}
+        if named:
+            for s, _ in spans:
+                f = s['font']
+                if f in self.body or f in self.styles:
+                    continue
+                st = set()
+                if re.search(r'Bold|Black|Heavy', f):
+                    st.add('strong')
+                if re.search(r'Italic|Oblique', f):
+                    st.add('em')
+                self.styles[f] = frozenset(st)
         bold = set()
         for s, _ in spans:
             if re.fullmatch(r'\s*Text [12]\s*', s['text']) or s['size'] >= 12:
@@ -335,12 +399,59 @@ def classify(stimulus_text, stem, choices_text):
         return 'rhetorical-synthesis'
     if 'most strongly suggest' in s or 'most reasonably' in s or 'most logically completes' in s:
         return 'inferences'
+    if re.search(r'best supports? which statement|statement is best supported|best supported by (the )?information', s):
+        return 'central-ideas'
     if 'main idea' in s or 'central idea' in s or 'is presented' in s or             re.search(r'according to the (text|passage)|based on the (text|passage)', s):
         return 'central-ideas'
     return ''
 
 
 # --- Вёрстка «November» ---------------------------------------------------------------------------
+
+
+PIPE_SEP = re.compile(r'(-{3}\s*)+')
+
+
+def take_pipe_tables(lines):
+    """Таблица, напечатанная в PDF текстом («Sector | 2017 | 2023», строка «--- ---», строки данных) -> <table>.
+
+    Такие таблицы встречаются в FlashSAT October 2026. Строка над заголовком без «|» — название таблицы.
+    Возвращает (оставшиеся строки, [(y, html, 'table')]).
+    """
+    def is_pipe(ln):
+        return ' | ' in ln.text or PIPE_SEP.fullmatch(ln.text.strip()) is not None
+
+    out, blocks, i = [], [], 0
+    while i < len(lines):
+        if not (' | ' in lines[i].text):
+            out.append(lines[i])
+            i += 1
+            continue
+        j = i
+        while j < len(lines) and is_pipe(lines[j]):
+            j += 1
+        run = lines[i:j]
+        if not any(PIPE_SEP.fullmatch(ln.text.strip()) for ln in run) or len(run) < 3:
+            out.extend(run)
+            i = j
+            continue
+        caption = ''
+        if out and ' | ' not in out[-1].text and run[0].y0 - out[-1].y1 < 8:
+            cap_line = out.pop()
+            caption = join_lines_html([cap_line])
+        rows = [ln for ln in run if not PIPE_SEP.fullmatch(ln.text.strip())]
+        ncol = max(len(ln.text.split(' | ')) for ln in rows)
+        html_rows = []
+        for ri, ln in enumerate(rows):
+            tag = 'th' if ri == 0 else 'td'
+            cells = [esc(c.strip()) for c in ln.text.split(' | ')]
+            cells += [''] * (ncol - len(cells))
+            html_rows.append('<tr>' + ''.join(f'<{tag}>{c}</{tag}>' for c in cells) + '</tr>')
+        cap = f'<tr><th colspan="{ncol}">{caption}</th></tr>' if caption else ''
+        y = cap_line.y0 if caption else run[0].y0
+        blocks.append((y, f'<table>{cap}{"".join(html_rows)}</table>', 'table'))
+        i = j
+    return out, blocks
 
 
 def is_rule(d, gray_min=0.95):
@@ -432,6 +543,8 @@ def parse_november(doc, path):
                     blocks.append((bb[1], pg.image_html(bb, caption), 'figure'))
             text_chars = [c for c in top_chars if id(c) not in used]
             lines = sorted(group_lines(text_chars), key=lambda l: l.y0)
+            lines, pipe_blocks = take_pipe_tables(lines)
+            blocks.extend(pipe_blocks)
             # абзацы
             # маркеры списка заметок — маленькие тёмные квадраты слева от строки
             bullets = [d['rect'] for d in pg.drawings if d['type'] == 'f' and d.get('fill') and max(d['fill']) < 0.3
@@ -488,9 +601,13 @@ def parse_november(doc, path):
 # --- Вёрстка «December» ---------------------------------------------------------------------------
 
 
-def parse_december(doc, path):
+# цвет номера вопроса: зелёный в December, синий в November Prediction Test
+NUM_COLORS = {0x047857, 0x1b5e8c}
+
+
+def parse_december(doc, path, blanks=False):
     problems = []
-    fonts = Fonts(doc, len(doc))
+    fonts = Fonts(doc, len(doc), named=blanks)
     # где начинается ключ: страница и y заголовка «Answer Key»
     key_pos = None
     for pi in range(len(doc)):
@@ -507,7 +624,7 @@ def parse_december(doc, path):
 
     all_lines, key_tables = [], []
     for pi in range(len(doc)):
-        pg = Page(doc, pi, fonts)
+        pg = Page(doc, pi, fonts, blanks=blanks)
         chars = [c for c in pg.chars if not (c.size < 9 and c.y0 > 790)]  # колонтитул
         used = set()
         for t in pg.tables:
@@ -548,7 +665,7 @@ def parse_december(doc, path):
                 continue
             if module == 0:
                 continue
-            if f.color == 0x047857 and f.size >= 12 and t.isdigit():
+            if f.color in NUM_COLORS and f.size >= 12 and t.isdigit():
                 cur = {'module': module, 'num': int(t), 'lines': []}
                 questions.append(cur)
                 continue
@@ -610,7 +727,50 @@ def parse_december(doc, path):
                                 f'пропущено, проверьте ответ вручную')
                 continue
             expl[(mod, n)] = esc(text)
+    if not expl:
+        expl = explanations_from_lines(key_lines, key, os.path.basename(path), problems)
     return parsed, key, expl, problems
+
+
+def explanations_from_lines(key_lines, key, name, problems):
+    """Таблица «# Ans Explanation» без рамок (November Prediction Test): строки «N X текст» + продолжения."""
+    texts, cur, col, mod = {}, None, 0.0, 0
+    for ln in key_lines:
+        t = ln.text.strip()
+        m = re.fullmatch(r'Module (\d)', t)
+        if m:
+            mod, cur = int(m.group(1)), None
+            continue
+        if not mod or re.fullmatch(r'(\d+ [A-D]\s*)+', t) or re.fullmatch(r'# Ans Explanation', t):
+            cur = None
+            continue
+        m = re.match(r'(\d+) ([A-D]) (\S.*)', t)
+        if m:
+            cur = (mod, int(m.group(1)))
+            if m.group(2) != key.get(cur):
+                problems.append(f'{name} M{mod} #{cur[1]}: в объяснениях ответ {m.group(2)}, в ключе {key.get(cur)}')
+            texts[cur] = [m.group(3)]
+            # x начала текста объяснения — первый символ после буквы ответа
+            seen = 0
+            for ch in ln.chars:
+                if ch.c.strip():
+                    seen += 1
+                    if seen > len(m.group(1)) + 1:
+                        col = ch.x0
+                        break
+            continue
+        if cur and ln.x0 >= col - 3:
+            texts[cur].append(t)
+        else:
+            cur = None
+    out = {}
+    for k, parts in texts.items():
+        text = re.sub(r'\s+', ' ', ' '.join(parts)).strip()
+        if re.search(r'\b(Wait|Ah!|Let me correct|in my mind)', text):
+            problems.append(f'{name} M{k[0]} #{k[1]}: объяснение противоречит ключу — пропущено')
+            continue
+        out[k] = esc(text)
+    return out
 
 
 def stimulus_and_stem(pre):
@@ -644,9 +804,260 @@ def stimulus_and_stem(pre):
     return {'stimulus': ''.join(blocks), 'stem': stem}
 
 
+# --- Общая сборка абзацев для новых вёрсток -------------------------------------------------------
+
+
+def line_pitch(lines):
+    """Обычное расстояние между строками одного абзаца (самое частое)."""
+    diffs = Counter()
+    for a, b in zip(lines, lines[1:]):
+        if a.kind == 'text' and b.kind == 'text' and a.page == b.page:
+            d = round(b.y0 - a.y0)
+            size = a.font_of_first().size
+            if size * 0.9 < d < size * 2.6:
+                diffs[d] += 1
+    return diffs.most_common(1)[0][0] if diffs else 14
+
+
+def bold_share(ln):
+    chars = [c for c in ln.chars if c.c.strip()]
+    return sum(1 for c in chars if 'Bold' in c.font) / max(1, len(chars))
+
+
+def strip_wrap(h, tag='strong'):
+    m = re.fullmatch(rf'<{tag}>(.*)</{tag}>', h)
+    return m.group(1) if m and f'<{tag}>' not in m.group(1) else h
+
+
+def build_blocks(lines, pitch, right, bullet=None):
+    """Строки -> HTML-блоки: абзацы, стихи (<br>), списки заметок, таблицы и картинки.
+
+    Новый абзац — если расстояние до прошлой строки заметно больше обычного (pitch),
+    «Text 1/Text 2» — отдельная подпись. bullet(line) — начинается ли строка с маркера списка.
+    """
+    paras = []
+    left = min((ln.x0 for ln in lines if ln.kind == 'text'), default=0)
+    for ln in lines:
+        if ln.kind != 'text':
+            paras.append({'kind': ln.kind, 'html': ln.html})
+            continue
+        t = ln.text.strip()
+        is_label = re.fullmatch(r'Text [12]', t) is not None
+        li = bool(bullet and bullet(ln))
+        prev = paras[-1] if paras and paras[-1]['kind'] == 'text' else None
+        # продолжение пункта списка — строка с отступом от обычного поля текста
+        if prev and not is_label and not prev['label'] and not li and prev['lines'][-1].page == ln.page \
+                and ln.y0 - prev['lines'][-1].y0 <= pitch * 1.25 \
+                and (not prev['li'] or ln.x0 > left + 3):
+            prev['lines'].append(ln)
+        else:
+            paras.append({'kind': 'text', 'lines': [ln], 'label': is_label, 'li': li})
+    blocks = []
+    for p in paras:
+        if p['kind'] != 'text':
+            blocks.append(p['html'])
+            continue
+        ls = p['lines']
+        if p['label']:
+            blocks.append(f"<p><strong>{strip_wrap(join_lines_html(ls))}</strong></p>")
+            continue
+        # стихи: все строки, кроме последней, заметно короче колонки
+        verse = len(ls) >= 3 and all(ln.x1 < right - (right - left) * 0.25 for ln in ls[:-1])
+        if verse:
+            h = '<br>'.join(join_lines_html([ln]) for ln in ls)
+        else:
+            h = join_lines_html(ls)
+        if p['li']:
+            h = re.sub(r'^(<[a-z]+>)?[•▪●◦·]\s*', r'\1', h)
+            item = f'<li>{h}</li>'
+            if blocks and blocks[-1].startswith('<ul>'):
+                blocks[-1] = blocks[-1][:-5] + item + '</ul>'
+            else:
+                blocks.append(f'<ul>{item}</ul>')
+        else:
+            blocks.append(f'<p>{h}</p>')
+    return blocks
+
+
+def split_choices(lines, where, problems):
+    """Строки «A) …» -> варианты; возвращает (строки до вариантов, варианты)."""
+    ci = [i for i, ln in enumerate(lines) if ln.kind == 'text' and re.match(r'[A-D]\)\s', ln.text.strip() + ' ')]
+    choices = []
+    for k, i in enumerate(ci):
+        j = ci[k + 1] if k + 1 < len(ci) else len(lines)
+        chunk = [ln for ln in lines[i:j] if ln.kind == 'text']
+        h = strip_wrap(re.sub(r'^(<strong>)?[A-D]\)\s*(</strong>)?\s*', '', join_lines_html(chunk)))
+        choices.append({'letter': chunk[0].text.strip()[0], 'html': h,
+                        'text': re.sub(r'^[A-D]\)\s*', '', ' '.join(l.text for l in chunk))})
+    if [c['letter'] for c in choices] != LETTERS:
+        problems.append(f"{where}: варианты {[c['letter'] for c in choices]}")
+    return (lines[:ci[0]] if ci else lines), choices
+
+
+def figure_line(pg, bbox, page_index, html=None):
+    tl = Line([Char('#', bbox, '', 10, 0)])
+    tl.page, tl.gy, tl.kind = page_index, page_index * 10000 + bbox[1], 'figure'
+    tl.html = html if html is not None else pg.image_html(bbox, '')
+    return tl
+
+
+# --- Вёрстка «SAT1600ACER / FLASHSAT2» (ReportLab: «2026 SAT OCTOBER US version N») ----------------
+
+
+def parse_flashsat2(doc, path):
+    problems = []
+    name = os.path.basename(path)
+    key_page = next((i for i, p in enumerate(doc) if 'Answer Key' in p.get_text()), None)
+    if key_page is None:
+        raise SystemExit(f'{path}: не найден «Answer Key»')
+    pages = list(range(1, key_page))
+    fonts = Fonts(doc, pages=pages, named=True)
+    all_lines = []
+    for pi in pages:
+        pg = Page(doc, pi, fonts, strokes=True, blanks=True)
+        h = pg.page.rect.height
+        # логотипы сверху, «@SAT1600ACER @FLASHSAT2» и «Page N» снизу
+        chars = [c for c in pg.chars if not c.font.startswith('Helvetica-Bold') and not (c.size < 9.5 and c.y0 > h - 60)]
+        figs = [im['bbox'] for im in pg.images if im['bbox'][1] > 50 and im['bbox'][3] < h - 60]
+        chars = [c for c in chars if not any(pg.in_rect(c, bb, 1) for bb in figs)]
+        lines = group_lines(chars)
+        for ln in lines:
+            ln.page, ln.gy, ln.kind = pi, pi * 10000 + ln.y0, 'text'
+        all_lines.extend(lines)
+        all_lines.extend(figure_line(pg, bb, pi) for bb in figs)
+    all_lines.sort(key=lambda l: (l.gy, l.x0))
+
+    questions, module, cur = [], 0, None
+    for ln in all_lines:
+        if ln.kind == 'text':
+            f, t = ln.font_of_first(), ln.text.strip()
+            m = re.fullmatch(r'Module (\d)', t)
+            if m and f.size >= 13:
+                module, cur = int(m.group(1)), None
+                continue
+            if re.fullmatch(r'\d+ questions', t) and cur is None:
+                continue
+            if t.isdigit() and f.size >= 11.5 and 'Bold' in f.font and module:
+                carry = []
+                # подпись «Text 1» стоит над номером вопроса — она относится к новому вопросу
+                if cur and cur['lines'] and cur['lines'][-1].kind == 'text' \
+                        and re.fullmatch(r'Text 1', cur['lines'][-1].text.strip()):
+                    carry = [cur['lines'].pop()]
+                cur = {'module': module, 'num': int(t), 'lines': carry}
+                questions.append(cur)
+                continue
+        if cur is not None:
+            cur['lines'].append(ln)
+
+    pitch = line_pitch(all_lines)
+    right = max(ln.x1 for ln in all_lines if ln.kind == 'text')
+    parsed = []
+    for q in questions:
+        where = f"{name} M{q['module']} #{q['num']}"
+        pre, choices = split_choices(q['lines'], where, problems)
+        # вопрос — жирные строки перед вариантами
+        k = len(pre)
+        while k > 0 and pre[k - 1].kind == 'text' and bold_share(pre[k - 1]) > 0.6:
+            k -= 1
+        stem_lines, stim_lines = pre[k:], pre[:k]
+        if not stem_lines:
+            problems.append(f'{where}: не найден вопрос (жирная строка)')
+        blocks = build_blocks(stim_lines, pitch, right, bullet=lambda ln: ln.text.lstrip().startswith('•'))
+        parsed.append({'module': q['module'], 'num': q['num'], 'choices': choices,
+                       'stimulus': ''.join(blocks), 'stem': f'<p>{strip_wrap(join_lines_html(stem_lines))}</p>'})
+
+    key = {}
+    mod = 0
+    toks = [t.strip() for t in doc[key_page].get_text().splitlines() if t.strip()]
+    for i, t in enumerate(toks):
+        m = re.fullmatch(r'Module (\d)', t)
+        if m:
+            mod = int(m.group(1))
+        elif mod and t.isdigit() and i + 1 < len(toks) and re.fullmatch(r'[A-D]', toks[i + 1]):
+            key[(mod, int(t))] = toks[i + 1]
+    return parsed, key, {}, problems
+
+
+# --- Вёрстка FlashSAT.NET (снимки экрана Bluebook в PDF: «September 2026 SAT - Form A») --------------
+
+
+def parse_flashsatnet(doc, path):
+    problems = []
+    name = os.path.basename(path)
+    rw, key = [], {}
+    for i, p in enumerate(doc):
+        t = p.get_text()
+        m = re.search(r'Form \w+ - Module (\d)', t)
+        q = re.search(r'Question (\d+) of (\d+)', t)
+        if m and q and 'Calculator' not in t:
+            rw.append((i, int(m.group(1)), int(q.group(1))))
+        k = re.search(r'Answer key — Reading and Writing · Module (\d)', t)
+        if k:
+            mod = int(k.group(1))
+            toks = [x.strip() for x in t[k.end():].splitlines() if x.strip()]
+            for a, b in zip(toks, toks[1:]):
+                if a.isdigit() and re.fullmatch(r'[A-D]', b):
+                    key[(mod, int(a))] = b
+    fonts = Fonts(doc, pages=[i for i, _, _ in rw], named=True)
+    split_x = None
+    parsed = []
+    for pi, module, n in rw:
+        pg = Page(doc, pi, fonts, blanks=True)
+        # водяной знак «FlashSAT.NET» (крупный DejaVuSans-Bold) попадает и в ячейки таблиц
+        pg.chars = [c for c in pg.chars if not (c.font.startswith('DejaVuSans-Bold') and c.size > 15)]
+        w, h = pg.page.rect.width, pg.page.rect.height
+        if split_x is None:
+            split_x = w * 0.51
+        body = [c for c in pg.chars if c.font.startswith('DejaVuSerif') and 100 < c.y0 and c.y1 < h - 50]
+        letters = sorted([c for c in pg.chars if c.font.startswith('DejaVuSans-Bold') and c.c in 'ABCD'
+                          and c.x0 > split_x and 9 < c.size < 12 and 100 < c.y0 < h - 50], key=lambda c: c.y0)
+        where = f'{name} M{module} #{n}'
+        if [c.c for c in letters] != LETTERS:
+            problems.append(f'{where}: буквы вариантов {[c.c for c in letters]}')
+        left = [c for c in body if c.x1 < split_x]
+        right = [c for c in body if c.x0 > split_x]
+        # буква варианта стоит по центру своей рамки: текст варианта — строки правее буквы,
+        # граница между вариантами — посередине между буквами; вопрос — строки левее букв
+        right_lines = sorted(group_lines(right), key=lambda l: l.y0)
+        letter_x = min((lc.x0 for lc in letters), default=w)
+        stem_lines = [ln for ln in right_lines if ln.x0 < letter_x]
+        choice_lines = [ln for ln in right_lines if ln.x0 >= letter_x]
+        centers = [(lc.y0 + lc.y1) / 2 for lc in letters]
+        choices = []
+        for k, lc in enumerate(letters):
+            lo = (centers[k - 1] + centers[k]) / 2 if k else -1
+            hi = (centers[k] + centers[k + 1]) / 2 if k + 1 < len(letters) else h
+            lines = [ln for ln in choice_lines if lo <= (ln.y0 + ln.y1) / 2 < hi]
+            choices.append({'letter': lc.c, 'html': join_lines_html(lines), 'text': ' '.join(l.text for l in lines)})
+        dots = [d['rect'] for d in pg.drawings if d['type'] == 'f' and d.get('fill') and max(d['fill']) < 0.3
+                and 2 < d['rect'].width < 6 and 2 < d['rect'].height < 6 and d['rect'].x1 < split_x]
+        # левая панель: таблицы, картинки, текст
+        tables = [t for t in pg.tables if t.bbox[2] < split_x]
+        figs = [im['bbox'] for im in pg.images if im['bbox'][2] < split_x and im['bbox'][3] - im['bbox'][1] > 40]
+        items = []
+        for t in tables:
+            items.append(figure_line(pg, t.bbox, pi, pg.table_html(t)))
+        for bb in figs:
+            items.append(figure_line(pg, bb, pi))
+        boxes = [t.bbox for t in tables] + figs
+        text = [c for c in left if not any(pg.in_rect(c, bb, 1) for bb in boxes)]
+        lines = group_lines(text)
+        for ln in lines:
+            ln.page, ln.gy, ln.kind = pi, pi * 10000 + ln.y0, 'text'
+        items = sorted(lines + items, key=lambda l: (l.gy, l.x0))
+        pitch = line_pitch(items)
+        rmax = max((ln.x1 for ln in lines), default=split_x)
+        blocks = build_blocks(items, pitch, max(rmax, split_x - 40), bullet=lambda ln: any(
+            d.x1 < ln.x0 and ln.x0 - d.x1 < 15 and ln.y0 - 2 <= (d.y0 + d.y1) / 2 <= ln.y1 + 2 for d in dots))
+        parsed.append({'module': module, 'num': n, 'choices': choices, 'stimulus': ''.join(blocks),
+                       'stem': f'<p>{join_lines_html(stem_lines)}</p>' if stem_lines else ''})
+    return parsed, key, {}, problems
+
+
 # --- Сборка ---------------------------------------------------------------------------------------
 
-ALLOWED = {'p', 'ul', 'li', 'strong', 'em', 'u', 'sub', 'sup', 'table', 'tr', 'th', 'td', 'figure', 'figcaption', 'img'}
+ALLOWED = {'p', 'ul', 'li', 'strong', 'em', 'u', 'sub', 'sup', 'table', 'tr', 'th', 'td', 'figure', 'figcaption',
+           'img', 'br'}
 
 
 def check_html(h, where, problems):
@@ -664,11 +1075,22 @@ def title_for(path, doc):
     m = re.search(r'Form ([A-Z])\b', first)
     month = re.search(r'(January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})', name.replace('-', ' ').replace('_', ' '))
     mon = f'{month.group(1)} {month.group(2)}' if month else ''
+    # «2026 SAT OCTOBER US version 1» (@SAT1600ACER / @FLASHSAT2)
+    v = re.search(r'(\d{4}) SAT ([A-Z]+) (US|INTERNATIONAL|INT) version (\d+)', first)
+    if v:
+        return f'SAT {v.group(2).title()} {v.group(1)} · {v.group(3)} Version {v.group(4)}'
+    # «September 2026 SAT - Form A» (FlashSAT.NET), регион — из имени файла
+    v = re.search(r'(\w+ \d{4}) SAT - Form ([A-Z])', first)
+    if v:
+        region = ' (US)' if re.search(r'\bUS\b', name.replace('_', ' ')) else ''
+        return f'SAT {v.group(1)} · Form {v.group(2)}{region}'
     if m:
         return f'FlashSAT {mon} · Form {m.group(1)}'.replace('  ', ' ')
     m = re.search(r'Prediction[_ ]Test[_ ](\d+)', name)
     if m:
         return f'FlashSAT {mon} · Prediction Test {m.group(1)}'
+    if re.search(r'Prediction[_ ]Test', name):
+        return f'FlashSAT {mon} · Prediction Test'
     return name.replace('_', ' ')
 
 
@@ -682,8 +1104,19 @@ def main():
         if 'MODULE' in text1 and 'QUESTIONS' in text1:
             qs, key, expl, problems = parse_november(doc, path)
             subtitle_extra = 'Reading & Writing (Math пропущен)'
+            region = re.search(r'Form [A-Z] · (\w+)', text1)
+            if region:
+                subtitle_extra += f' · {region.group(1)}'
+        elif '@FLASHSAT2' in text1 or '@SAT1600ACER' in text1:
+            qs, key, expl, problems = parse_flashsat2(doc, path)
+            subtitle_extra = 'Reading & Writing'
+        elif 'FlashSAT.NET' in text1:
+            qs, key, expl, problems = parse_flashsatnet(doc, path)
+            subtitle_extra = 'Reading & Writing (Math пропущен)'
         else:
-            qs, key, expl, problems = parse_december(doc, path)
+            # November Prediction Test: шрифты Liberation, пропуски нарисованы линиями
+            liberation = any('Liberation' in f[3] for f in doc[min(1, len(doc) - 1)].get_fonts())
+            qs, key, expl, problems = parse_december(doc, path, blanks=liberation)
             subtitle_extra = 'Reading & Writing'
         title = title_for(path, doc)
         set_id = str(uuid.uuid5(uuid.NAMESPACE_URL, 'verbal-crm:practice-test:' + os.path.basename(path)))
@@ -738,6 +1171,7 @@ def main():
         materials.append({
             'id': set_id, 'title': title, 'url': '', 'kind': 'test', 'skills': [],
             'notes': notes, 'createdAt': now, 'setId': set_id,
+            'source': os.path.basename(path),  # CRM это поле не читает; нужно tools/test_html.py
         })
         all_problems.extend(problems)
         print(f'{title}: {len(questions)} вопросов, ключ {key_count}, объяснений {n_expl}, '
