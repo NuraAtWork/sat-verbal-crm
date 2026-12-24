@@ -77,6 +77,7 @@ export const STATUSES = Object.keys(STATUS_LABELS) as StudentStatus[]
 export const MATERIAL_KIND_LABELS: Record<MaterialKind, string> = {
   guide: 'Методички',
   practice: 'Вопросы по категориям',
+  extra: 'Дополнительные вопросы',
   test: 'Прошлые тесты',
   vocab: 'Словарь',
   theory: 'Теория',
@@ -84,7 +85,7 @@ export const MATERIAL_KIND_LABELS: Record<MaterialKind, string> = {
   other: 'Другое',
 }
 
-export const ACTIVE_MATERIAL_KINDS: MaterialKind[] = ['guide', 'practice', 'test']
+export const ACTIVE_MATERIAL_KINDS: MaterialKind[] = ['guide', 'practice', 'extra', 'test']
 
 /** Ссылка для href: только http(s); «example.com/x» дополняется до https://. Иначе null. */
 export function safeUrl(raw: string): string | null {

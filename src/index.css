@@ -1406,6 +1406,11 @@ tr.clickable:hover td {
   color: var(--c-sky);
 }
 
+.folder-extra .folder-icon {
+  background: var(--c-amber-soft);
+  color: var(--c-amber);
+}
+
 .folder-tests .folder-icon {
   background: var(--c-teal-soft);
   color: var(--c-teal);

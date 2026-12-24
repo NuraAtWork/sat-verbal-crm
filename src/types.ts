@@ -75,7 +75,7 @@ export interface ScoreEntry {
   notes: string
 }
 
-export type MaterialKind = 'test' | 'practice' | 'guide' | 'vocab' | 'theory' | 'video' | 'other'
+export type MaterialKind = 'test' | 'practice' | 'extra' | 'guide' | 'vocab' | 'theory' | 'video' | 'other'
 
 export interface Material {
   id: string

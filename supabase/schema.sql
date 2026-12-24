@@ -2525,9 +2525,10 @@ select cron.schedule(
 
 alter table public.materials add column if not exists body text not null default '';
 
+-- 'extra' (24.12.2026) — «Дополнительные вопросы»: сеты из прошлых экзаменов, которых нет в банке College Board.
 alter table public.materials drop constraint if exists materials_kind_check;
 alter table public.materials add constraint materials_kind_check
-  check (kind in ('test', 'practice', 'guide', 'vocab', 'theory', 'video', 'other'));
+  check (kind in ('test', 'practice', 'extra', 'guide', 'vocab', 'theory', 'video', 'other'));
 
 -- ============================================================================
 -- Документ урока (28.11.2026)

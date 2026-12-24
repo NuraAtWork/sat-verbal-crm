@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { CalendarClock, CircleDashed, ClipboardList, ListChecks, Target, Timer } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { QuestionView } from '../components/QuestionView'
 import { Hero, IconTile, ReviewLegend, ReviewStatus } from '../components/StudentUi'
 import { PortalBack } from '../portal/PortalBack'
 import { daysUntil, formatDate, plural } from '../dates'
+import { sanitizeHtml } from '../html'
 import { resultTitle, resultTone, reviewCell } from '../results'
 import {
   formatDuration,
@@ -133,6 +134,8 @@ function Solve({ sb, token }: { sb: SupabaseClient; token: string }) {
         localStorage.removeItem(progressKey(token))
         setResult(r)
         setPhase('results')
+        // объяснения (если они есть у сета) get_assignment отдаёт только после сдачи
+        void getAssignment(sb, token).then((a) => a && setData(a), () => {})
       } catch (e) {
         setError(errText(e))
         setProgress(p)
@@ -394,6 +397,18 @@ function Player(props: {
 
 // --- Результат и разбор -----------------------------------------------------------
 
+/** Объяснение к вопросу в разборе (есть не у всех сетов). */
+function Explanation({ html }: { html: string }) {
+  const clean = useMemo(() => sanitizeHtml(html), [html])
+  if (!clean) return null
+  return (
+    <div className="tp-explain">
+      <div className="tp-explain-h">Объяснение</div>
+      <div dangerouslySetInnerHTML={{ __html: clean }} />
+    </div>
+  )
+}
+
 function Results({ token, data, result }: { token: string; data: StudentAssignment; result: SubmitResult }) {
   const firstWrong = result.results.findIndex((r) => !r.is_correct)
   const [current, setCurrent] = useState(firstWrong === -1 ? 0 : firstWrong)
@@ -401,6 +416,7 @@ function Results({ token, data, result }: { token: string; data: StudentAssignme
   const skipped = result.results.filter((x) => !x.answer).length
   const r = result.results[current]
   const q = data.questions[current]
+  const explanation = data.explanations?.[current] ?? ''
 
   return (
     <div className={`player ${TONE}`}>
@@ -441,6 +457,7 @@ function Results({ token, data, result }: { token: string; data: StudentAssignme
           <WordLookup token={token}>
             <div className="paper player-paper">
               <QuestionView q={q} number={current + 1} selected={r.answer} correct={r.correct} />
+              {explanation && <Explanation html={explanation} />}
             </div>
           </WordLookup>
           <div className="player-nav">

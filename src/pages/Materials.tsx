@@ -7,6 +7,7 @@ import {
   Eye,
   FileText,
   FileQuestion,
+  FileStack,
   FolderOpen,
   Pencil,
   Plus,
@@ -66,6 +67,17 @@ const FOLDERS: Folder[] = [
     summary: (items) => `${items.length} ${plural(items.length, 'тест', 'теста', 'тестов')}`,
   },
   {
+    // вопросы из прошлых экзаменов, которых нет в банке College Board; папка видна, когда в ней что-то есть
+    id: 'extra',
+    title: MATERIAL_KIND_LABELS.extra,
+    addKind: null,
+    match: (m) => m.kind === 'extra',
+    summary: (items) => {
+      const covered = SKILLS.filter((s) => items.some((m) => m.skills.includes(s.id))).length
+      return `${items.length} ${plural(items.length, 'сет', 'сета', 'сетов')} · ${covered} из ${SKILLS.length} категорий`
+    },
+  },
+  {
     id: 'other',
     title: 'Другие материалы',
     addKind: null,
@@ -104,7 +116,16 @@ export function Materials() {
 }
 
 function FolderIcon({ id }: { id: string }) {
-  const Icon = id === 'guides' ? BookMarked : id === 'questions' ? FileQuestion : id === 'tests' ? ClipboardList : FolderOpen
+  const Icon =
+    id === 'guides'
+      ? BookMarked
+      : id === 'questions'
+        ? FileQuestion
+        : id === 'extra'
+          ? FileStack
+          : id === 'tests'
+            ? ClipboardList
+            : FolderOpen
   return (
     <span className="folder-icon" aria-hidden="true">
       <Icon size={20} />
@@ -131,6 +152,8 @@ export function MaterialFolder() {
     if (editing?.id === m.id) setEditing(null)
   }
   const addKind = folder.addKind
+  // папки со строками «навык → номера сетов»
+  const byCategory = folder.id === 'questions' || folder.id === 'extra'
 
   return (
     <div className="page">
@@ -141,7 +164,7 @@ export function MaterialFolder() {
       <div className="page-head">
         <h1>
           {folder.title}
-          {folder.id !== 'questions' && <span className="muted h1-count"> {items.length}</span>}
+          {!byCategory && <span className="muted h1-count"> {items.length}</span>}
         </h1>
         {CAN_EDIT_LIBRARY && addKind && addKind !== 'guide' && !editing && (
           <div className="row">
@@ -171,8 +194,16 @@ export function MaterialFolder() {
 
       {folder.id === 'guides' ? (
         <GuideRows items={items} />
-      ) : folder.id === 'questions' ? (
-        <QuestionRows items={items} onEdit={onEdit} onRemove={onRemove} />
+      ) : byCategory ? (
+        <>
+          {folder.id === 'extra' && (
+            <p className="muted guide-intro">
+              Вопросы из прошлых экзаменов, которых нет в банке College Board, по навыкам. Ключ и сложность
+              составлены ИИ: сложность примерная, ключ не официальный.
+            </p>
+          )}
+          <QuestionRows items={items} onEdit={onEdit} onRemove={onRemove} />
+        </>
       ) : items.length === 0 ? (
         <p className="muted folder-empty">
           Папка пуста. Добавьте прошлые экзамены и пробные тесты — ссылкой на файл или страницу.
@@ -445,7 +476,7 @@ function MaterialForm({
 
   const urlInvalid = url.trim() !== '' && safeUrl(url) === null
   // методички правятся файлом импорта, а не этой формой
-  const formKinds: MaterialKind[] = ACTIVE_MATERIAL_KINDS.filter((k) => k !== 'guide')
+  const formKinds: MaterialKind[] = ACTIVE_MATERIAL_KINDS.filter((k) => k !== 'guide' && k !== 'extra')
   const kindOptions = formKinds.includes(kind) ? formKinds : [...formKinds, kind]
 
   const toggle = (id: string) =>
@@ -462,7 +493,7 @@ function MaterialForm({
         title: title.trim(),
         url: url.trim() ? (safeUrl(url) ?? '') : '',
         kind,
-        skills: kind === 'practice' ? skills : [],
+        skills: kind === 'practice' || kind === 'extra' ? skills : [],
         notes: notes.trim(),
       },
     })
@@ -507,7 +538,7 @@ function MaterialForm({
         {urlInvalid && <span className="error-text">Нужна ссылка вида https://…</span>}
       </label>
 
-      {kind === 'practice' && (
+      {(kind === 'practice' || kind === 'extra') && (
         <div className="field">
           <span>Категории</span>
           <div className="coverage">
