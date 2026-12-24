@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { CAN_EDIT_LIBRARY } from '../permissions'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -9,7 +9,7 @@ import { createAssignment, fetchQuestionSet, isTestSet } from '../sets'
 import { supabase } from '../supabase'
 import type { QuestionSet } from '../types'
 import { useStore } from '../useStore'
-import { TestMeta, TestQuestions } from './TestViewer'
+import { Explanation, TestMeta, TestQuestions } from './TestViewer'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -132,7 +132,10 @@ function SetViewerInner({ id }: { id: string }) {
       ) : (
         <div className="paper">
           {set.questions.map((q, i) => (
-            <QuestionView key={q.n} q={q} correct={showAnswers ? set.answers[i] : undefined} showDifficulty />
+            <Fragment key={q.n}>
+              <QuestionView q={q} correct={showAnswers ? set.answers[i] : undefined} showDifficulty />
+              {showAnswers && set.explanations?.[i] && <Explanation html={set.explanations[i]} />}
+            </Fragment>
           ))}
         </div>
       )}

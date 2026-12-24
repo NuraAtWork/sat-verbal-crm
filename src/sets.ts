@@ -39,7 +39,9 @@ export async function uploadQuestionSets(
       questions: s.questions,
       answers: s.answers,
       // поля тестов — только у тестов, чтобы обычные сеты грузились и без новых колонок
-      ...(s.kind === 'test' ? { kind: 'test', modules: s.modules ?? null, explanations: s.explanations ?? null } : {}),
+      ...(s.kind === 'test' ? { kind: 'test', modules: s.modules ?? null } : {}),
+      // объяснения — у тестов и у сетов, где они есть («Дополнительные вопросы»)
+      ...(s.kind === 'test' || s.explanations?.some((e) => e?.trim()) ? { explanations: s.explanations ?? null } : {}),
     }))
     check(await sb.from('question_sets').upsert(rows))
     onProgress?.(Math.min(i + CHUNK, sets.length), sets.length)

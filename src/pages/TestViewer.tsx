@@ -32,7 +32,7 @@ function testMeta(set: QuestionSet): string {
   ].join(' · ')
 }
 
-function Explanation({ html }: { html: string }) {
+export function Explanation({ html }: { html: string }) {
   const clean = useMemo(() => sanitizeHtml(html), [html])
   if (!clean) return null
   return (
