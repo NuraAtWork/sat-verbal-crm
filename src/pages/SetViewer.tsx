@@ -45,6 +45,8 @@ function SetViewerInner({ id }: { id: string }) {
       <span>/</span>
       {isTest ? (
         <Link to="/materials/tests">Прошлые тесты</Link>
+      ) : material?.kind === 'extra' ? (
+        <Link to="/materials/extra">Дополнительные вопросы</Link>
       ) : (
         <Link to="/materials/questions">Вопросы по категориям</Link>
       )}
