@@ -397,12 +397,15 @@ function Player(props: {
 
 // --- Результат и разбор -----------------------------------------------------------
 
-/** Объяснение к вопросу в разборе (есть не у всех сетов). */
-function Explanation({ html }: { html: string }) {
+/**
+ * Объяснение к вопросу в разборе (есть не у всех сетов). selected — ответ ученика: в разборах с вариантами
+ * (li[data-letter], см. tools/explain_sets.py) его строка подсвечивается.
+ */
+function Explanation({ html, selected }: { html: string; selected?: string | null }) {
   const clean = useMemo(() => sanitizeHtml(html), [html])
   if (!clean) return null
   return (
-    <div className="tp-explain">
+    <div className="tp-explain" data-selected={selected ?? undefined}>
       <div className="tp-explain-h">Объяснение</div>
       <div dangerouslySetInnerHTML={{ __html: clean }} />
     </div>
@@ -457,7 +460,7 @@ function Results({ token, data, result }: { token: string; data: StudentAssignme
           <WordLookup token={token}>
             <div className="paper player-paper">
               <QuestionView q={q} number={current + 1} selected={r.answer} correct={r.correct} />
-              {explanation && <Explanation html={explanation} />}
+              {explanation && <Explanation html={explanation} selected={r.answer} />}
             </div>
           </WordLookup>
           <div className="player-nav">

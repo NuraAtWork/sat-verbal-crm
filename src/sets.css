@@ -912,3 +912,66 @@
 .tv-explain p {
   margin: 0;
 }
+
+/* Разбор с вариантами (tools/explain_sets.py): главное объяснение, затем строка на каждый неверный вариант
+   с меткой ловушки. Ответ ученика (data-selected на блоке разбора) — тёплая подсветка и подпись. */
+.ex-opts {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.ex-opts li {
+  padding: 5px 10px;
+  margin: 0 -10px;
+  border-radius: 8px;
+  line-height: 1.5;
+}
+
+.ex-opts li > strong:first-child {
+  display: inline-block;
+  min-width: 14px;
+  margin-right: 6px;
+}
+
+.ex-trap {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #ebebf3;
+  color: #4a4a5c;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+[data-selected='A'] .ex-opts li[data-letter='A'],
+[data-selected='B'] .ex-opts li[data-letter='B'],
+[data-selected='C'] .ex-opts li[data-letter='C'],
+[data-selected='D'] .ex-opts li[data-letter='D'] {
+  background: #fff3dc;
+}
+
+[data-selected='A'] .ex-opts li[data-letter='A'] .ex-trap,
+[data-selected='B'] .ex-opts li[data-letter='B'] .ex-trap,
+[data-selected='C'] .ex-opts li[data-letter='C'] .ex-trap,
+[data-selected='D'] .ex-opts li[data-letter='D'] .ex-trap {
+  background: #ffe2ad;
+  color: #8a5300;
+}
+
+[data-selected='A'] .ex-opts li[data-letter='A']::after,
+[data-selected='B'] .ex-opts li[data-letter='B']::after,
+[data-selected='C'] .ex-opts li[data-letter='C']::after,
+[data-selected='D'] .ex-opts li[data-letter='D']::after {
+  content: '← твой ответ';
+  margin-left: 6px;
+  color: #8a5300;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}

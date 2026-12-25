@@ -678,7 +678,7 @@ function TestResults({
                 correct={r.correct}
               />
               {explanation && (
-                <div className="tp-explain">
+                <div className="tp-explain" data-selected={r.answer ?? undefined}>
                   <div className="tp-explain-h">Объяснение</div>
                   <Html html={explanation} />
                 </div>
