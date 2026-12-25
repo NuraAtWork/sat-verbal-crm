@@ -2540,3 +2540,57 @@ alter table public.materials add constraint materials_kind_check
 
 alter table public.lessons add column if not exists title text not null default '';
 alter table public.lessons add column if not exists body  text not null default '';
+
+-- ============================================================================
+-- Активность в тренажёрах по дням (25.12.2026)
+-- ----------------------------------------------------------------------------
+-- Для отчёта по ученику (src/report.ts, два календаря): ответы за день и точность — по словарю,
+-- грамматике и вместе. Дни считаются по часовому поясу ученика
+-- (telegram_links.tz — из браузера ученика; нет записи — p_tz репетитора), иначе вечерние занятия
+-- попадают на следующий день. Карточки новых слов и правил (intro) в ответы не входят.
+-- Под RLS: репетитор видит только свои строки.
+-- ============================================================================
+
+create or replace function public.trainer_activity(p_student_id uuid, p_tz text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with z as (
+    select coalesce((select l.tz from public.telegram_links l where l.student_id = p_student_id), p_tz) as tz
+  ),
+  log as (
+    select 'vocab' as trainer, (r.created_at at time zone z.tz)::date as d, r.exercise, r.correct
+      from public.vocab_reviews r cross join z
+     where r.student_id = p_student_id and r.created_at > now() - interval '400 days'
+    union all
+    select 'grammar', (r.created_at at time zone z.tz)::date, r.exercise, r.correct
+      from public.grammar_reviews r cross join z
+     where r.student_id = p_student_id and r.created_at > now() - interval '400 days'
+  ),
+  g as (
+    select coalesce(log.trainer, 'all') as trainer, log.d,
+           count(*) filter (where log.exercise <> 'intro') as n,
+           count(*) filter (where log.exercise <> 'intro' and log.correct) as c
+      from log
+     group by log.d, grouping sets ((log.trainer), ())
+  )
+  select jsonb_build_object(
+    'tz', z.tz,
+    'today', (now() at time zone z.tz)::date,
+    -- с какого дня включён тренер (null — не включён)
+    'vocab_since', (select (e.created_at at time zone z.tz)::date from public.vocab_enrollments e where e.student_id = p_student_id),
+    'grammar_since', (select (e.created_at at time zone z.tz)::date from public.grammar_enrollments e where e.student_id = p_student_id),
+    'days', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'trainer', g.trainer, 'day', g.d, 'reviews', g.n, 'correct', g.c) order by g.d, g.trainer), '[]'::jsonb)
+        from g
+    )
+  )
+  from z;
+$$;
+
+revoke all on function public.trainer_activity(uuid, text) from public, anon;
+grant execute on function public.trainer_activity(uuid, text) to authenticated;

@@ -1,4 +1,4 @@
-import { ClipboardList, FileText, KeyRound, LayoutDashboard, NotebookPen, Pencil, Play, Plus, X } from 'lucide-react'
+import { ChartNoAxesColumn, ClipboardList, FileText, KeyRound, LayoutDashboard, NotebookPen, Pencil, Play, Plus, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, NavLink, Navigate, useParams } from 'react-router-dom'
 import { StudentAssignments } from '../components/Assignments'
@@ -68,9 +68,14 @@ export function StudentDetail() {
           <Avatar id={student.id} name={student.name} size="lg" />
           {student.name} <StatusBadge status={student.status} />
         </h1>
-        <Link className="btn" to={`${base}/edit`}>
-          <Pencil size={15} aria-hidden="true" /> Редактировать
-        </Link>
+        <div className="row">
+          <Link className="btn" to={`${base}/report`}>
+            <ChartNoAxesColumn size={15} aria-hidden="true" /> Отчёт
+          </Link>
+          <Link className="btn" to={`${base}/edit`}>
+            <Pencil size={15} aria-hidden="true" /> Редактировать
+          </Link>
+        </div>
       </div>
 
       <nav className="tabs" aria-label="Разделы карточки ученика">

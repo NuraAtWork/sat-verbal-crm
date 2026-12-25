@@ -28,7 +28,8 @@ export function formatDate(iso: string): string {
   const otherYear = d.getFullYear() !== new Date().getFullYear()
   return d
     .toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', ...(otherYear && { year: 'numeric' }) })
-    .replace(/\s*г\.$/, '')
+    // пробел обязателен: иначе «авг.» превращается в «ав»
+    .replace(/\s+г\.$/, '')
 }
 
 /** То же для момента времени (ISO с часами) — по локальной дате. */

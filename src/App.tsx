@@ -27,6 +27,7 @@ import { SetEditor } from './pages/SetEditor'
 import { SetViewer } from './pages/SetViewer'
 import { StudentDetail } from './pages/StudentDetail'
 import { StudentForm } from './pages/StudentForm'
+import { StudentReport } from './pages/StudentReport'
 import { Students } from './pages/Students'
 import { VocabWords } from './pages/VocabWords'
 
@@ -129,6 +130,7 @@ function CrmLayout() {
           <Route path="/students/new" element={<StudentForm />} />
           <Route path="/students/:id" element={<StudentDetail />} />
           <Route path="/students/:id/edit" element={<StudentForm />} />
+          <Route path="/students/:id/report" element={<StudentReport />} />
           <Route path="/students/:id/:tab" element={<StudentDetail />} />
           <Route path="/materials" element={<Materials />} />
           <Route
