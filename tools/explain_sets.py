@@ -5,8 +5,10 @@
     python tools/explain_sets.py report <import.json> <рабочая папка>
     python tools/explain_sets.py build  <import.json> <рабочая папка> <выходной -import.json>
 
-<import.json> — файл из tools/parse_sets.py (questionSets[]). Ключ — официальный из файла; модель его объясняет
-и только помечает сомнение (key_check = doubt), ключи не меняются.
+<import.json> — файл импорта с questionSets[] (tools/parse_sets.py, tools/parse_tests.py). Ключ берётся из файла;
+модель его объясняет и только помечает сомнение (key_check = doubt), ключи не меняются. Вопросы, у которых уже есть
+объяснение (например, из ключа теста), не отправляются, а build оставляет эти объяснения как есть.
+Файл должен совпадать с базой: импорт перезаписывает сет целиком (вопросы, ключ, название, модули).
 
 run     — отправляет ещё не разобранные вопросы. По умолчанию пакетом (Message Batches API, вдвое дешевле, обычно
           до часа): ждёт окончания, сохраняет ответы и печатает расход. Повторный запуск дошлёт то, что не удалось,
@@ -72,7 +74,8 @@ SYSTEM = f"""Ты — опытный репетитор SAT Reading & Writing. �
 готовятся к цифровому SAT. Ты пишешь разбор к вопросу из банка: ученик видит его после сдачи сета, рядом с вопросом, \
 где отмечены его ответ и верный.
 
-Тебе дан вопрос (текст, задание, варианты A–D), навык, сложность и верный ответ из официального ключа.
+Тебе дан вопрос (текст, задание, варианты A–D), навык, сложность и верный ответ из ключа. Графики и таблицы, \
+вставленные картинкой, приложены к вопросу; в тексте на их месте стоит [Рисунок N].
 
 Что написать:
 - key_check — "agree", если согласен с ключом, или "doubt", если считаешь, что верен другой вариант. При сомнении \
@@ -115,11 +118,25 @@ SCHEMA = {
 
 # --- вопросы -----------------------------------------------------------------------------------------------------
 
-def to_prompt_html(fragment):
-    """HTML вопроса без лишних атрибутов: подчёркивание → <u>, SVG графиков — как есть."""
+IMG_SRC = re.compile(r'^data:(image/(?:png|jpeg|gif|webp));base64,(.+)$', re.S)
+
+
+def to_prompt_html(fragment, images):
+    """HTML вопроса без лишних атрибутов: подчёркивание → <u>, SVG графиков — как есть.
+    Картинки (графики и таблицы тестов из PDF) уходят в images, в тексте вместо них — [Рисунок N]."""
     if not fragment.strip():
         return ''
     root = lxml.html.fragment_fromstring(fragment, create_parent='div')
+    for img in list(root.iter('img')):
+        m = IMG_SRC.match(img.get('src') or '')
+        if m:
+            images.append({'type': 'image', 'source': {'type': 'base64', 'media_type': m.group(1), 'data': m.group(2)}})
+            label = f'[Рисунок {len(images)}]'
+        else:
+            label = '[рисунок не передан]'
+        img.tag = 'span'
+        img.attrib.clear()
+        img.text = label
     for el in root.iter():
         if not isinstance(el.tag, str):
             continue
@@ -141,37 +158,59 @@ def to_prompt_html(fragment):
     return out.strip()
 
 
+def existing_explanation(s, i):
+    ex = s.get('explanations') or []
+    return (ex[i] or '').strip() if i < len(ex) else ''
+
+
 def items_of(sets):
+    """Вопросы без объяснения; готовые объяснения (например, из ключа теста) не трогаем."""
     out = []
     for s in sets:
         for i, q in enumerate(s['questions']):
+            if existing_explanation(s, i):
+                continue
             out.append({'cid': f"{s['id'].replace('-', '')}_{i}", 'set': s, 'i': i, 'q': q, 'key': s['answers'][i]})
     return out
 
 
+def skill_name(s, q):
+    if 'skill' in q:  # вопрос теста: навык свой, пусто — не определён
+        skill_id = q['skill'] or ''
+    else:  # сет банка: навык сета (у Command of Evidence их два)
+        skills = s.get('skills') or []
+        skill_id = skills[0] if len(skills) == 1 else ''
+        if set(skills) == {'evidence-textual', 'evidence-quant'}:
+            return 'Command of Evidence (Textual or Quantitative)'
+    return SKILL_NAMES.get(skill_id, skill_id) or 'не указан'
+
+
 def user_message(it):
+    """Текст вопроса и картинки к нему (если есть)."""
     s, q = it['set'], it['q']
-    skill_id = q.get('skill') or (s.get('skills') or [''])[0]
-    skill = SKILL_NAMES.get(skill_id, skill_id)
-    if skill_id in ('evidence-textual', 'evidence-quant'):
-        skill = 'Command of Evidence (Textual or Quantitative)'
-    choices = '\n'.join(f"{c['letter']}) {to_prompt_html(c['html'])}" for c in q['choices'])
-    return (
-        f"Навык: {skill}\nСложность: {q.get('difficulty') or '—'}\n\n"
-        f"Текст:\n{to_prompt_html(q['stimulus'])}\n\n"
-        f"Задание: {to_prompt_html(q['stem'])}\n\n"
+    images = []
+    stimulus = to_prompt_html(q['stimulus'], images)
+    stem = to_prompt_html(q['stem'], images)
+    choices = '\n'.join(f"{c['letter']}) {to_prompt_html(c['html'], images)}" for c in q['choices'])
+    text = (
+        f"Навык: {skill_name(s, q)}\nСложность: {q.get('difficulty') or '—'}\n\n"
+        f"Текст:\n{stimulus}\n\n"
+        f"Задание: {stem}\n\n"
         f"Варианты:\n{choices}\n\n"
-        f"Верный ответ (официальный ключ): {it['key']}"
+        f"Верный ответ (ключ): {it['key']}"
     )
+    return text, images
 
 
 def request_params(it):
+    text, images = user_message(it)
+    content = [*images, {'type': 'text', 'text': text}] if images else text
     return {
         'model': MODEL,
         'max_tokens': MAX_TOKENS,
         'output_config': {'effort': EFFORT, 'format': {'type': 'json_schema', 'schema': SCHEMA}},
         'system': [{'type': 'text', 'text': SYSTEM, 'cache_control': {'type': 'ephemeral'}}],
-        'messages': [{'role': 'user', 'content': user_message(it)}],
+        'messages': [{'role': 'user', 'content': content}],
     }
 
 
@@ -416,18 +455,35 @@ def cmd_build(args):
     work = Work(args.work)
     res = work.results()
     out_sets = []
-    n = 0
+    n = kept = missing = 0
+    doubts = []
     for s in src['questionSets']:
         expl = []
         for i in range(len(s['questions'])):
+            old = existing_explanation(s, i)
             r = res.get(f"{s['id'].replace('-', '')}_{i}")
-            expl.append(explanation_html(r['data'], s['answers'][i]) if r else '')
-            n += bool(r)
+            if old:  # готовое объяснение остаётся как было (импорт перезаписывает сет целиком)
+                expl.append(s['explanations'][i])
+                kept += 1
+            elif r and r['data']['key_check'] == 'doubt' and not args.keep_doubt:
+                # разбор защищал бы, возможно, неверный ключ: сначала решить с ключом, потом перегенерировать
+                expl.append('')
+                doubts.append(f"{s['title']} · вопрос {i + 1} (ключ {s['answers'][i]})")
+            elif r:
+                expl.append(explanation_html(r['data'], s['answers'][i]))
+                n += 1
+            else:
+                expl.append('')
+                missing += 1
         if any(expl):
             out_sets.append({**s, 'explanations': expl})
     out = {'version': 1, 'students': [], 'lessons': [], 'scores': [], 'materials': [], 'questionSets': out_sets}
     json.dump(out, open(args.output, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-    print(f'{len(out_sets)} сетов, {n} объяснений → {args.output}')
+    print(f'{len(out_sets)} сетов: новых объяснений {n}, сохранено готовых {kept}, без объяснения {missing} → {args.output}')
+    if doubts:
+        print(f'Без объяснения из-за сомнения в ключе ({len(doubts)}; --keep-doubt — взять как есть):')
+        for d in doubts:
+            print('  ' + d)
 
 
 def main():
@@ -447,6 +503,7 @@ def main():
     b.add_argument('input')
     b.add_argument('work')
     b.add_argument('output')
+    b.add_argument('--keep-doubt', action='store_true', help='брать и ответы с сомнением в ключе')
     b.set_defaults(fn=cmd_build)
     args = p.parse_args()
     args.fn(args)
