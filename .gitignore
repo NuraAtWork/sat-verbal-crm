@@ -29,3 +29,6 @@ dist-ssr
 # Выход скриптов импорта сетов: вопросы и ключи — не коммитить
 *-import.json
 sets.json
+# Ответы Claude по вопросам (tools/explain_sets.py)
+ai-batches/
+__pycache__/
